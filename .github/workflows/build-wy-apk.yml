@@ -51,7 +51,7 @@ jobs:
           echo "keystore.properties written"
 
       # 版本号：每次构建自动递增（只改 CI 工作区的 package.json，不回写仓库）
-      # 版本串用纯数字第四段（1.9.2.415），App 内 compareVer 能正确比较；
+      # 版本串用纯数字第四段（1.9.3.415），App 内 compareVer 能正确比较；
       # 千万别用 -wy.415 这种字母后缀，compareVer 会把字母当负数，误判成旧版
       - name: Bump build version
         id: ver
