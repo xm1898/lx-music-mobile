@@ -10,8 +10,8 @@ import { useI18n } from '@/lang'
 import { createStyle, toast } from '@/utils/tools'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
-import { setNavActiveId } from '@/core/common'
 import { useWyAccount } from '@/store/wy/hook'
+import WebLoginModal, { type WebLoginModalType } from '@/components/WebLoginModal'
 import {
   getCollectedAlbums,
   getDailyRecSyncStatus,
@@ -43,6 +43,7 @@ export default () => {
   const account = useWyAccount()
   const windowSize = useWindowSize()
   const isUnmountedRef = useRef(false)
+  const modalRef = useRef<WebLoginModalType>(null)
 
   const [myPlaylists, setMyPlaylists] = useState<WyPlaylistItem[]>([])
   const [recPlaylists, setRecPlaylists] = useState<WyPlaylistItem[]>([])
@@ -109,8 +110,8 @@ export default () => {
   }, [])
 
   const handleLogin = useCallback(() => {
-    // 未登录时一键去设置页登录（音乐库是启动落地页，必须给出路）
-    setNavActiveId('nav_setting')
+    // 未登录时直接弹出网易云登录页，不再绕去设置页找入口
+    modalRef.current?.show()
   }, [])
 
   const openPlaylist = useCallback((item: WyPlaylistItem) => {
@@ -311,14 +312,17 @@ export default () => {
   }, [account, loading, myPlaylists, recPlaylists, artists, albums, theme, t, handleHeartMode, handleLogin, handleOpenStats, handleDailyRecPlay, openDailyRecList, dailyRecPlaying, dailyRecCount, renderPlaylistGrid, renderAlbumGrid, openArtist])
 
   return (
-    <ScrollView
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[theme['c-primary']]} progressBackgroundColor={theme['c-primary-background']} />}
-    >
-      <View style={styles.body}>
-        {content}
-        <View style={{ height: 60 }} />
-      </View>
-    </ScrollView>
+    <>
+      <ScrollView
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[theme['c-primary']]} progressBackgroundColor={theme['c-primary-background']} />}
+      >
+        <View style={styles.body}>
+          {content}
+          <View style={{ height: 60 }} />
+        </View>
+      </ScrollView>
+      <WebLoginModal ref={modalRef} />
+    </>
   )
 }
 
