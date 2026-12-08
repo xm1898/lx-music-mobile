@@ -1,5 +1,6 @@
 import { httpFetch } from '../../request'
 import { weapi } from './utils/crypto'
+import { WY_UA } from './ua'
 
 /**
  * 网易云账号相关接口
@@ -8,12 +9,10 @@ import { weapi } from './utils/crypto'
  * 这样可以避免「cookie 刚改但 state 还没同步」导致的请求错乱。
  */
 
-const UA_PC = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-
 const getCsrf = cookie => (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1] || ''
 
 const createHeaders = cookie => ({
-  'User-Agent': UA_PC,
+  'User-Agent': WY_UA,
   origin: 'https://music.163.com',
   Referer: 'https://music.163.com',
   cookie,
@@ -102,6 +101,24 @@ export default {
       imgsz: 0,
     })
     if (statusCode !== 200 || body.code !== 200) throw new Error(body.message || 'collect_failed')
+    return true
+  },
+
+  /**
+   * 从网易云歌单移除歌曲（「我喜欢的音乐」以外）
+   * 与 addTrackToPlaylist 同一个接口，op 换成 del。
+   * @param {string} cookie
+   * @param {number|string} playlistId 目标歌单 id
+   * @param {number|string} songId 歌曲 id
+   */
+  async removeTrackFromPlaylist(cookie, playlistId, songId) {
+    const { body, statusCode } = await request('https://music.163.com/weapi/playlist/manipulate/tracks', cookie, {
+      op: 'del',
+      pid: playlistId,
+      trackIds: JSON.stringify([songId]),
+      imgsz: 0,
+    })
+    if (statusCode !== 200 || body.code !== 200) throw new Error(body.message || 'remove_failed')
     return true
   },
 

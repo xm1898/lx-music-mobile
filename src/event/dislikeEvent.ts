@@ -1,4 +1,4 @@
-import { addDislikeInfo, clearDislikeInfo, overwirteDislikeInfo } from '@/utils/dislikeManage'
+import { addDislikeInfo, clearDislikeInfo, overwirteDislikeInfo, removeDislikeInfo } from '@/utils/dislikeManage'
 import Event from './Event'
 import { saveDislikeListRules } from '@/utils/data'
 import { setDislikeInfo } from '@/core/dislikeList'
@@ -37,6 +37,19 @@ export class DislikeEvent extends Event {
     await updateList(dislikeInfo)
     this.emit('dislike_music_add', musicInfo, isRemote)
     this.dislike_changed()
+  }
+
+  /**
+   * 批量移除歌曲（取消不喜欢）
+   * @returns 实际删除的规则条数
+   */
+  async dislike_music_remove(musicInfo: LX.Dislike.DislikeMusicInfo[], isRemote: boolean = false): Promise<number> {
+    const { info, removed } = await removeDislikeInfo(musicInfo)
+    if (!removed) return 0
+    await updateList(info)
+    this.emit('dislike_music_remove', musicInfo, isRemote)
+    this.dislike_changed()
+    return removed
   }
 
   /**

@@ -82,6 +82,7 @@ export const storageDataPrefix = {
   userApi: '@user_api__',
 
   wyAccount: '@wy_account',
+  wyDevice: '@wy_device',
   wyDailyRec: '@wy_daily_rec',
   wyHistory: '@wy_history',
 } as const

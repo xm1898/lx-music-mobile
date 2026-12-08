@@ -55,6 +55,20 @@ public class CookieReaderModule extends ReactContextBaseJavaModule {
     }
   }
 
+  /**
+   * 写入一条 cookie。用于登录前注入稳定的设备指纹（deviceId/_ntes_nuid 等），
+   * 让 WebView 登录和后续接口请求使用同一台"设备"，降低被风控踢下线的概率。
+   */
+  @ReactMethod
+  public void setCookie(String url, String cookie, Promise promise) {
+    try {
+      CookieManager.getInstance().setCookie(url, cookie);
+      promise.resolve(true);
+    } catch (Exception e) {
+      promise.reject("E_COOKIE_SET", e);
+    }
+  }
+
   /** 退出登录时清空 WebView 的 cookie，否则下次打开登录页还是登录态 */
   @ReactMethod
   public void clearAll(Promise promise) {

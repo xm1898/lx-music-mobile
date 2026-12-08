@@ -8,6 +8,10 @@ export const getWebviewCookie = LxCookieReader
   ? LxCookieReader.getCookie as (url: string) => Promise<string>
   : async(_url: string) => ''
 
+export const setWebviewCookie = LxCookieReader && typeof LxCookieReader.setCookie === 'function'
+  ? LxCookieReader.setCookie as (url: string, cookie: string) => Promise<boolean>
+  : async(_url: string, _cookie: string) => false
+
 export const flushWebviewCookie = LxCookieReader
   ? LxCookieReader.flush as () => Promise<boolean>
   : async() => false

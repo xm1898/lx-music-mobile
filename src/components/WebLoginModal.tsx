@@ -9,8 +9,10 @@ import { useTheme } from '@/store/theme/hook'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useI18n } from '@/lang'
 import { loginWy } from '@/core/wy'
-import { getWebviewCookie, flushWebviewCookie } from '@/utils/nativeModules/cookieReader'
+import { getWebviewCookie, setWebviewCookie, flushWebviewCookie } from '@/utils/nativeModules/cookieReader'
 import { isLoginCookie } from '@/utils/musicSdk/wy/user'
+import { loadWyDevice, getWyDeviceCookie, mergeCookies } from '@/utils/musicSdk/wy/device'
+import { WY_UA } from '@/utils/musicSdk/wy/ua'
 
 const LOGIN_URL = 'https://music.163.com/m/login'
 // source 必须是稳定引用：网易云页会随播放进度频繁重渲染，
@@ -107,6 +109,8 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
 
   const [visible, setVisible] = useState(false)
   const [validating, setValidating] = useState(false)
+  // 设备指纹注入完成前不加载登录页，避免登录时用的设备与后续接口不一致
+  const [deviceReady, setDeviceReady] = useState(false)
   // 用 ref 防止轮询闭包读到旧值
   const doneRef = useRef(false)
   const busyRef = useRef(false)
@@ -116,8 +120,24 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
       doneRef.current = false
       busyRef.current = false
       setValidating(false)
+      setDeviceReady(false)
       setVisible(true)
       modalRef.current?.setVisible(true)
+
+      // 参照桌面版：登录前先把稳定的 deviceId/_ntes_nuid 注入 CookieManager，
+      // 这样登录页和接口请求看到的是同一台"设备"，不会因 UA/设备漂移被风控踢下线
+      void loadWyDevice().then(async() => {
+        const deviceCookie = getWyDeviceCookie()
+        for (const url of COOKIE_URLS) {
+          for (const item of deviceCookie.split(';')) {
+            if (item.trim()) await setWebviewCookie(url, item.trim())
+          }
+        }
+        setDeviceReady(true)
+      }).catch(() => {
+        // 注入失败也不能卡死登录，用裸 cookie 走原来的流程
+        setDeviceReady(true)
+      })
     },
   }))
 
@@ -149,7 +169,8 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
         map.set(name, item.slice(idx + 1))
       }
     }
-    return Array.from(map, ([name, value]) => `${name}=${value}`).join('; ')
+    // 合并设备指纹兜底：即使 WebView 注入的 cookie 丢了，落盘的也一定是同一台设备
+    return mergeCookies(Array.from(map, ([name, value]) => `${name}=${value}`).join('; '), getWyDeviceCookie())
   }, [])
 
   useEffect(() => {
@@ -192,12 +213,12 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
       <View style={[styles.container, { backgroundColor: theme['c-content-background'] }]}>
         <Header onClose={handleClose} />
         {
-          visible
+          visible && deviceReady
             ? (
               <WebView
                 source={LOGIN_SOURCE}
                 injectedJavaScriptBeforeContentLoaded={INJECT_BEFORE_LOAD}
-                userAgent="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+                userAgent={WY_UA}
                 thirdPartyCookiesEnabled
                 sharedCookiesEnabled
                 domStorageEnabled
@@ -205,7 +226,13 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
                 style={styles.webview}
               />
               )
-            : null
+            : visible
+              ? (
+                <View style={styles.loadingWrap}>
+                  <ActivityIndicator color={theme['c-primary-font']} />
+                </View>
+                )
+              : null
         }
         {
           validating
@@ -240,6 +267,11 @@ const styles = StyleSheet.create({
   webview: {
     flex: 1,
     backgroundColor: 'transparent',
+  },
+  loadingWrap: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   mask: {
     position: 'absolute',

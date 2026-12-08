@@ -1,5 +1,6 @@
 import { httpFetch } from '../../request'
 import { weapi } from './utils/crypto'
+import { WY_UA } from './ua'
 import settingState from '@/store/setting/state'
 
 /**
@@ -65,7 +66,7 @@ export const getMusicUrl = (songInfo, type, retryNum = 0, noCopyrightFallbackUse
   const _requestObj = httpFetch('https://music.163.com/weapi/song/enhance/player/url/v1', {
     method: 'post',
     headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'User-Agent': WY_UA,
       origin: 'https://music.163.com',
       Referer: 'https://music.163.com',
       cookie,

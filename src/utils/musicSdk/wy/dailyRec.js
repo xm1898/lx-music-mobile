@@ -2,12 +2,12 @@ import { httpFetch } from '../../request'
 import musicDetailApi from './musicDetail'
 import { weapi } from './utils/crypto'
 
-const UA_PC = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+import { WY_UA } from './ua'
 
 const getCsrf = cookie => (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1] || ''
 
 const createHeaders = cookie => ({
-  'User-Agent': UA_PC,
+  'User-Agent': WY_UA,
   origin: 'https://music.163.com',
   Referer: 'https://music.163.com',
   cookie,

@@ -1,7 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
 import songListApi from '@/utils/musicSdk/wy/songList'
-import { getAlbumSongs, getArtistSongs, syncDailyRecommend, WY_DAILY_LIST_ID } from '@/core/wy'
+import { getAlbumSongs, getArtistSongs, removeFromPlaylist, syncDailyRecommend, WY_DAILY_LIST_ID } from '@/core/wy'
+import { confirmDialog, toast } from '@/utils/tools'
+import { useI18n } from '@/lang'
 import { getListMusics } from '@/utils/listManage'
 import { toNewMusicInfo } from '@/utils'
 import Header from './Header'
@@ -59,23 +61,28 @@ export default forwardRef<MusicListType, MusicListProps>(({ info }, ref) => {
   infoRef.current = info
   // 接口返回的副标题（歌单作者/曲目数）比入参更全，拉到后覆盖
   const [desc, setDesc] = useState(info.desc ?? '')
+  const t = useI18n()
+
+  const doLoad = async(detailInfo: WyDetailInfo, resetDesc: boolean) => {
+    listRef.current?.setStatus('loading')
+    try {
+      const result = await loadSongs(detailInfo)
+      if (isUnmountedRef.current) return
+      loadedListRef.current = result.list
+      if (result.desc && resetDesc) setDesc(result.desc)
+      listRef.current?.setList(result.list)
+      listRef.current?.setStatus('end')
+    } catch (err) {
+      if (isUnmountedRef.current) return
+      console.warn('WyDetail load failed', err)
+      listRef.current?.setStatus('error')
+    }
+  }
 
   useImperativeHandle(ref, () => ({
     async loadList(detailInfo) {
-      listRef.current?.setStatus('loading')
       loadedListRef.current = []
-      try {
-        const result = await loadSongs(detailInfo)
-        if (isUnmountedRef.current) return
-        loadedListRef.current = result.list
-        if (result.desc) setDesc(result.desc)
-        listRef.current?.setList(result.list)
-        listRef.current?.setStatus('end')
-      } catch (err) {
-        if (isUnmountedRef.current) return
-        console.warn('WyDetail load failed', err)
-        listRef.current?.setStatus('error')
-      }
+      await doLoad(detailInfo, true)
     },
   }))
 
@@ -94,16 +101,27 @@ export default forwardRef<MusicListType, MusicListProps>(({ info }, ref) => {
   }
 
   const handleRefresh: OnlineListProps['onRefresh'] = () => {
-    listRef.current?.setStatus('loading')
-    void loadSongs(infoRef.current).then(result => {
-      if (isUnmountedRef.current) return
-      loadedListRef.current = result.list
-      listRef.current?.setList(result.list)
-      listRef.current?.setStatus('end')
-    }).catch(() => {
-      if (isUnmountedRef.current) return
-      listRef.current?.setStatus('error')
+    void doLoad(infoRef.current, false)
+  }
+
+  // 从自己的歌单移除歌曲：确认后调接口，成功重新拉一遍列表
+  const handleRemoveFromPlaylist: OnlineListProps['onRemoveFromPlaylist'] = async(musicInfo) => {
+    const detail = infoRef.current
+    const confirm = await confirmDialog({
+      message: t('list_remove_from_playlist_tip', { name: musicInfo.name }),
+      cancelButtonText: t('cancel_button_text_2'),
+      confirmButtonText: t('confirm_button_text'),
+      bgClose: false,
     })
+    if (!confirm) return
+    try {
+      await removeFromPlaylist(detail.id, musicInfo)
+      toast(t('list_remove_from_playlist_success'))
+      handleRefresh()
+    } catch (err) {
+      const msg = (err as { message?: unknown })?.message
+      toast(typeof msg == 'string' ? msg : t('list_remove_from_playlist_failed'))
+    }
   }
 
   const header = useMemo(() => (
@@ -122,6 +140,8 @@ export default forwardRef<MusicListType, MusicListProps>(({ info }, ref) => {
     onPlayList={handlePlayList}
     onRefresh={handleRefresh}
     onLoadMore={() => {}}
+    onRemoveFromPlaylist={handleRemoveFromPlaylist}
+    canRemoveFromPlaylist={info.type == 'playlist' && info.isOwn === true}
     ListHeaderComponent={header}
   />
 })

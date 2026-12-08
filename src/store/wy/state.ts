@@ -12,6 +12,8 @@ export interface WyDetailInfo {
   name: string
   picUrl?: string
   desc?: string
+  /** 自己的歌单才允许移除歌曲 */
+  isOwn?: boolean
 }
 
 export interface InitState {

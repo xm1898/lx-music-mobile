@@ -6,6 +6,17 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.5](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.4...v1.9.5) - 2026-12-08
+
+### 优化
+
+- 网易云登录向桌面版看齐：登录与接口请求统一 UA，持久化设备指纹（deviceId/_ntes_nuid），降低账号掉线概率
+
+### 新增
+
+- 网易云自己的歌单支持从歌曲菜单移除歌曲
+- 不喜欢的歌曲支持从歌曲菜单取消不喜欢
+
 ## [1.9.4](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.3...v1.9.4) - 2026-11-29
 
 ### 修复

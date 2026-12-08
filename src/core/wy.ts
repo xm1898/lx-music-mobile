@@ -21,6 +21,7 @@ import {
   saveWyDailyRecCache,
 } from '@/utils/data'
 import { clearWebviewCookie } from '@/utils/nativeModules/cookieReader'
+import { loadWyDevice, getWyDeviceCookie, mergeCookies } from '@/utils/musicSdk/wy/device'
 import { clearWyPlayHistory } from '@/core/wyHistory'
 import { toast } from '@/utils/tools'
 import { toNewMusicInfo } from '@/utils'
@@ -96,6 +97,10 @@ export const syncLikedList = async() => {
 export const loginWy = async(cookie: string, silent = false) => {
   if (!isLoginCookie(cookie)) throw new Error('cookie_invalid')
 
+  // 向桌面版看齐：把设备指纹并入登录 cookie，之后所有接口都带同一台"设备"
+  await loadWyDevice()
+  cookie = mergeCookies(cookie, getWyDeviceCookie())
+
   const account = await fetchAccount(cookie)
   updateSetting({ 'common.wyCookie': cookie })
   ensureWyQuality()
@@ -137,13 +142,21 @@ export const initWy = async() => {
     AppState.addEventListener('change', handleAppStateChange)
   }
 
-  const cookie = getCookie()
+  let cookie = getCookie()
   if (!cookie) return
   if (!isLoginCookie(cookie)) {
     // cookie 残缺（比如只同步了 document.cookie 没有 httpOnly 的 MUSIC_U），直接清掉
     writeLog.warn('[wy] cookie incomplete, clearing')
     await logoutWy()
     return
+  }
+
+  // 老版本登录的 cookie 没有设备指纹，补上并落盘（deviceId 一旦生成就固定复用）
+  await loadWyDevice()
+  const cookieWithDevice = mergeCookies(cookie, getWyDeviceCookie())
+  if (cookieWithDevice !== cookie) {
+    cookie = cookieWithDevice
+    updateSetting({ 'common.wyCookie': cookie })
   }
 
   const cache = await getWyAccountCache()
@@ -219,6 +232,28 @@ export const collectToPlaylist = async(playlistId: string, musicInfo: LX.Music.M
   }
 
   await wyApi.addTrackToPlaylist(cookie, playlistId, songId)
+}
+
+/**
+ * 从网易云歌单移除歌曲
+ * - 目标是「我喜欢的音乐」时走 toggleLike(false)，保持红心状态同步
+ * - 其他歌单走 playlist/manipulate/tracks op=del
+ */
+export const removeFromPlaylist = async(playlistId: string, musicInfo: LX.Music.MusicInfo) => {
+  if (musicInfo.source !== 'wy') throw new Error('only_wy')
+  const cookie = getCookie()
+  if (!cookie) throw new Error('not_login')
+
+  const songId = String((musicInfo.meta as { songId?: string | number }).songId ?? musicInfo.id.replace(/^wy_/, ''))
+  if (!songId) throw new Error('only_wy')
+
+  const account = wyState.account
+  if (account && playlistId === account.uid) {
+    if (wyState.likedSongIds.has(songId)) await toggleLike(songId, false)
+    return
+  }
+
+  await wyApi.removeTrackFromPlaylist(cookie, playlistId, songId)
 }
 
 /**
@@ -411,6 +446,8 @@ export interface WyPlaylistItem {
   trackCount: number
   playCount: number
   creator?: string
+  /** 是否为当前账号自己的歌单（决定详情页能否移除歌曲） */
+  isOwn?: boolean
 }
 
 export interface WyArtistItem {
@@ -446,7 +483,7 @@ export const getMyPlaylists = async(force = false): Promise<WyPlaylistItem[]> =>
   if (!account) throw new Error('not_login')
   return withLibCache(`my_playlists_${account.uid}`, force, async() => {
     const list = await wyApi.getUserPlaylists(cookie, account.uid) as any[]
-    return list.map(toPlaylistItem)
+    return list.map(item => ({ ...toPlaylistItem(item), isOwn: true }))
   })
 }
 

@@ -115,7 +115,7 @@ export default () => {
   }, [])
 
   const openPlaylist = useCallback((item: WyPlaylistItem) => {
-    navigations.pushWyDetailScreen(commonState.componentIds.home!, { type: 'playlist', id: item.id, name: item.name, picUrl: item.picUrl })
+    navigations.pushWyDetailScreen(commonState.componentIds.home!, { type: 'playlist', id: item.id, name: item.name, picUrl: item.picUrl, isOwn: item.isOwn })
   }, [])
 
   const openArtist = useCallback((item: WyArtistItem) => {

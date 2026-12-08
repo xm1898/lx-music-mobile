@@ -24,7 +24,10 @@ export interface ListMenuProps {
   onMusicSourceDetail: (selectInfo: SelectInfo) => void
   onRemoveCache: (selectInfo: SelectInfo) => void
   onDislikeMusic: (selectInfo: SelectInfo) => void
+  onRemoveFromPlaylist?: (selectInfo: SelectInfo) => void
   onSimilarSongs?: (selectInfo: SelectInfo) => void
+  /** 是否显示「从歌单移除」（仅自己的网易云歌单详情页） */
+  canRemoveFromPlaylist?: boolean
 }
 export interface ListMenuType {
   show: (selectInfo: SelectInfo, position: Position) => void
@@ -65,11 +68,15 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
       { action: 'copyName', label: t('copy_name') },
       { action: 'musicSourceDetail', label: t('music_source_detail') },
       { action: 'removeCache', disabled: !has_url_cache, label: t('list_remove_cache') },
-      { action: 'dislike', label: t('dislike'), disabled: hasDislike(musicInfo) },
+      { action: 'dislike', label: hasDislike(musicInfo) ? t('undislike') : t('dislike') },
     ]
     // 相似歌曲只对网易云来源且已登录的账号开放
     if (musicInfo.source == 'wy' && isWyLogin()) {
       menu.splice(1, 0, { action: 'similarSongs', label: t('similar_songs') })
+    }
+    // 从歌单移除：只有自己的网易云歌单详情页才显示
+    if (props.canRemoveFromPlaylist && musicInfo.source == 'wy') {
+      menu.splice(1, 0, { action: 'removeFromPlaylist', label: t('list_remove_from_playlist') })
     }
     setMenus(menu)
     void hasUrlCache(musicInfo).then((_has_url_cache) => {
@@ -111,6 +118,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
         break
       case 'dislike':
         props.onDislikeMusic(selectInfo)
+        break
+      case 'removeFromPlaylist':
+        props.onRemoveFromPlaylist?.(selectInfo)
         break
       default:
         break

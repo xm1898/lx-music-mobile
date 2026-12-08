@@ -16,6 +16,8 @@ export interface OnlineListProps {
   onLoadMore: ListProps['onLoadMore']
   onPlayList?: ListProps['onPlayList']
   onSimilarSongs?: (musicInfo: LX.Music.MusicInfoOnline) => void
+  onRemoveFromPlaylist?: (musicInfo: LX.Music.MusicInfoOnline) => void | Promise<void>
+  canRemoveFromPlaylist?: boolean
   progressViewOffset?: ListProps['progressViewOffset']
   ListHeaderComponent?: ListProps['ListHeaderComponent']
   checkHomePagerIdle?: boolean
@@ -31,6 +33,8 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
   onLoadMore,
   onPlayList,
   onSimilarSongs,
+  onRemoveFromPlaylist,
+  canRemoveFromPlaylist = false,
   progressViewOffset,
   ListHeaderComponent,
   checkHomePagerIdle = false,
@@ -132,6 +136,8 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
         onRemoveCache={info => { void clearMusicUrl(info.musicInfo) }}
         onDislikeMusic={info => { void handleDislikeMusic(info.musicInfo) }}
         onSimilarSongs={info => { handleSimilarSongs(info.musicInfo) }}
+        onRemoveFromPlaylist={info => { if (onRemoveFromPlaylist) void onRemoveFromPlaylist(info.musicInfo) }}
+        canRemoveFromPlaylist={canRemoveFromPlaylist}
       />
       {/* <LoadingMask ref={loadingMaskRef} /> */}
     </View>
