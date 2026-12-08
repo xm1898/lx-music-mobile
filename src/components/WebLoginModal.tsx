@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useCallback, useEffect, useState } from 'react'
+import { forwardRef, memo, useImperativeHandle, useRef, useCallback, useEffect, useState } from 'react'
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native'
 import WebView from 'react-native-webview'
 
@@ -13,6 +13,9 @@ import { getWebviewCookie, flushWebviewCookie } from '@/utils/nativeModules/cook
 import { isLoginCookie } from '@/utils/musicSdk/wy/user'
 
 const LOGIN_URL = 'https://music.163.com/m/login'
+// source 必须是稳定引用：网易云页会随播放进度频繁重渲染，
+// 内联 { uri } 每次都是新对象，会让 WebView 重载、打断易盾滑块拖拽
+const LOGIN_SOURCE = { uri: LOGIN_URL }
 // 两个 URL 都取一遍：cookie 的 path 不一定是 /，只查一个可能漏掉
 const COOKIE_URLS = ['https://music.163.com', LOGIN_URL]
 // 每 1.5 秒抓一次 cookie，比监听页面跳转可靠：
@@ -97,7 +100,7 @@ const Header = ({ onClose }: { onClose: () => void }) => {
   )
 }
 
-export default forwardRef<WebLoginModalType, {}>((_props, ref) => {
+export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
   const modalRef = useRef<ModalType>(null)
   const theme = useTheme()
   const t = useI18n()
@@ -192,7 +195,7 @@ export default forwardRef<WebLoginModalType, {}>((_props, ref) => {
           visible
             ? (
               <WebView
-                source={{ uri: LOGIN_URL }}
+                source={LOGIN_SOURCE}
                 injectedJavaScriptBeforeContentLoaded={INJECT_BEFORE_LOAD}
                 userAgent="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
                 thirdPartyCookiesEnabled
@@ -217,7 +220,7 @@ export default forwardRef<WebLoginModalType, {}>((_props, ref) => {
       </View>
     </Modal>
   )
-})
+}))
 
 const styles = StyleSheet.create({
   container: {
