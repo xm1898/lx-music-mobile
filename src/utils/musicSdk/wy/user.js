@@ -88,6 +88,24 @@ export default {
   },
 
   /**
+   * 收藏歌曲到网易云歌单（「我喜欢的音乐」以外）
+   * 网易云要求 trackIds 为 JSON 字符串数组，op=add 追加，已存在时接口幂等
+   * @param {string} cookie
+   * @param {number|string} playlistId 目标歌单 id
+   * @param {number|string} songId 歌曲 id
+   */
+  async addTrackToPlaylist(cookie, playlistId, songId) {
+    const { body, statusCode } = await request('https://music.163.com/weapi/playlist/manipulate/tracks', cookie, {
+      op: 'add',
+      pid: playlistId,
+      trackIds: JSON.stringify([songId]),
+      imgsz: 0,
+    })
+    if (statusCode !== 200 || body.code !== 200) throw new Error(body.message || 'collect_failed')
+    return true
+  },
+
+  /**
    * 获取「我喜欢的音乐」全部歌曲 id
    */
   async getLikedSongList(cookie, uid) {

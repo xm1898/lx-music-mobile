@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 
 import Text from '@/components/common/Text'
@@ -10,6 +10,8 @@ import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import { scaleSizeW } from '@/utils/pixelRatio'
+import { useWyAccount, useIsWyLiked } from '@/store/wy/hook'
+import { getMyPlaylists, type WyPlaylistItem } from '@/core/wy'
 
 const styles = createStyle({
   list: {
@@ -21,10 +23,49 @@ const styles = createStyle({
     // backgroundColor: 'rgba(0,0,0,0.2)'
     // justifyContent: 'center',
   },
+  wyTitle: {
+    width: '100%',
+    paddingTop: 6,
+    paddingBottom: 2,
+  },
 })
 const MIN_WIDTH = scaleSizeW(150)
 const PADDING = styles.list.paddingLeft + styles.list.paddingRight
 
+
+const WyListItem = ({ playlist, isLikedPlaylist, songId, isWySong, onPress, width }: {
+  playlist: WyPlaylistItem
+  isLikedPlaylist: boolean
+  songId: string
+  isWySong: boolean
+  onPress: () => void
+  width: number
+}) => {
+  const theme = useTheme()
+  // 红心歌单是否已有这首歌（与播放页红心共用状态）
+  const isLiked = useIsWyLiked(songId || '__none__') && isLikedPlaylist
+  // 非网易云来源的歌没法收藏，禁用态；红心歌单已红心时禁用，避免重复请求
+  const disabled = !isWySong || isLiked
+
+  return (
+    <View style={{ ...listStyles.listItem, width }}>
+      <TouchableOpacity
+        style={{
+          ...listStyles.button,
+          backgroundColor: theme['c-button-background'],
+          borderColor: theme['c-primary-light-400-alpha-300'],
+          opacity: disabled ? 0.4 : 1,
+        }}
+        onPress={onPress}
+        disabled={disabled}
+      >
+        <Text numberOfLines={1} size={14} color={theme['c-button-font']}>
+          {isLiked ? '♥ ' : ''}{playlist.name}
+        </Text>
+      </TouchableOpacity>
+    </View>
+  )
+}
 
 const EditListItem = ({ itemWidth }: {
   itemWidth: number
@@ -50,12 +91,34 @@ const EditListItem = ({ itemWidth }: {
   )
 }
 
-export default ({ musicInfo, onPress }: {
+export default ({ musicInfo, onPress, onWyCollect }: {
   musicInfo: LX.Music.MusicInfo
   onPress: (listInfo: LX.List.MyListInfo) => void
+  onWyCollect?: (playlistId: string, playlistName: string) => void
 }) => {
   const windowSize = useWindowSize()
   const allList = useMyList()
+  const t = useI18n()
+  const theme = useTheme()
+  const account = useWyAccount()
+  const [wyPlaylists, setWyPlaylists] = useState<WyPlaylistItem[]>([])
+  const songId = String((musicInfo.meta as { songId?: string | number }).songId ?? (musicInfo.source === 'wy' ? musicInfo.id.replace(/^wy_/, '') : ''))
+  const isWySong = musicInfo.source === 'wy'
+
+  useEffect(() => {
+    if (!account || !onWyCollect) {
+      setWyPlaylists([])
+      return
+    }
+    let active = true
+    void getMyPlaylists().then((list) => {
+      if (active) setWyPlaylists(list)
+    }).catch(() => {
+      if (active) setWyPlaylists([])
+    })
+    return () => { active = false }
+  }, [account, onWyCollect])
+
   const itemWidth = useMemo(() => {
     let w = Math.floor(windowSize.width * 0.9 - PADDING)
     let n = Math.floor(w / MIN_WIDTH)
@@ -68,6 +131,26 @@ export default ({ musicInfo, onPress }: {
       <View style={styles.list} onStartShouldSetResponder={() => true}>
         { allList.map(info => <ListItem key={info.id} listInfo={info} musicInfo={musicInfo} onPress={onPress} width={itemWidth} />) }
         <EditListItem itemWidth={itemWidth} />
+        {
+          wyPlaylists.length
+            ? <>
+                <View style={styles.wyTitle}>
+                  <Text size={13} color={theme['c-primary-font']}>{t('list_add_wy_title')}</Text>
+                </View>
+                { wyPlaylists.map(pl => (
+                  <WyListItem
+                    key={`wy_${pl.id}`}
+                    playlist={pl}
+                    isLikedPlaylist={!!account && pl.id === account.uid}
+                    songId={songId}
+                    isWySong={isWySong}
+                    width={itemWidth}
+                    onPress={() => { onWyCollect?.(pl.id, pl.name) }}
+                  />
+                )) }
+              </>
+            : null
+        }
       </View>
     </ScrollView>
   )

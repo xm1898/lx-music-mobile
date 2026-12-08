@@ -5,6 +5,7 @@ import Title from './Title'
 import List from './List'
 import { useI18n } from '@/lang'
 import { addListMusics, moveListMusics } from '@/core/list'
+import { collectToPlaylist } from '@/core/wy'
 import settingState from '@/store/setting/state'
 
 export interface SelectInfo {
@@ -48,6 +49,21 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
     })
   }
 
+  const handleWyCollect = (playlistId: string, playlistName: string) => {
+    dialogRef.current?.setVisible(false)
+    void collectToPlaylist(playlistId, selectInfo.musicInfo!)
+      .then(() => {
+        onAdded?.()
+        toast(t('list_add_wy_success'))
+      })
+      .catch((err: any) => {
+        const msg = err?.message
+        if (msg === 'only_wy') toast(t('setting_wy_only_wy'))
+        else if (msg === 'not_login') toast(t('setting_wy_need_login'))
+        else toast(typeof msg === 'string' && msg ? msg : t('list_add_wy_failed'))
+      })
+  }
+
   const handleSelect = (listInfo: LX.List.MyListInfo) => {
     dialogRef.current?.setVisible(false)
     if (selectInfo.isMove) {
@@ -79,7 +95,11 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
         selectInfo.musicInfo
           ? (<>
               <Title musicInfo={selectInfo.musicInfo} isMove={selectInfo.isMove} />
-              <List musicInfo={selectInfo.musicInfo} onPress={handleSelect} />
+              <List
+                musicInfo={selectInfo.musicInfo}
+                onPress={handleSelect}
+                onWyCollect={selectInfo.isMove ? undefined : handleWyCollect}
+              />
             </>)
           : null
       }

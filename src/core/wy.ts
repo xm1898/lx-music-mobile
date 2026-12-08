@@ -197,6 +197,31 @@ export const toggleLike = async(songId: string | number, like: boolean) => {
 }
 
 /**
+ * 把当前歌曲收藏到网易云歌单（「添加到列表」弹窗专用）
+ * - 目标是「我喜欢的音乐」（歌单 id == 账号 uid）时走 toggleLike，与播放页红心共用 likedSongIds 状态，
+ *   这样弹窗里点红心歌单和播放页红心按钮是同一份状态，不会出现两个红心不一致
+ * - 其他歌单走 playlist/manipulate/tracks
+ * - 只接受网易云来源的歌曲（其他音源没有网易云 songId）
+ */
+export const collectToPlaylist = async(playlistId: string, musicInfo: LX.Music.MusicInfo) => {
+  if (musicInfo.source !== 'wy') throw new Error('only_wy')
+  const cookie = getCookie()
+  if (!cookie) throw new Error('not_login')
+
+  const songId = String((musicInfo.meta as { songId?: string | number }).songId ?? musicInfo.id.replace(/^wy_/, ''))
+  if (!songId) throw new Error('only_wy')
+
+  const account = wyState.account
+  if (account && playlistId === account.uid) {
+    // 复用 toggleLike：它负责本地 likedSongIds 乐观更新 + 失败回滚 + toast
+    if (!wyState.likedSongIds.has(songId)) await toggleLike(songId, true)
+    return
+  }
+
+  await wyApi.addTrackToPlaylist(cookie, playlistId, songId)
+}
+
+/**
  * 每日推荐歌曲
  */
 export const getDailyRecommendList = async(): Promise<LX.Music.MusicInfoOnline[]> => {
