@@ -10,7 +10,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import { scaleSizeW } from '@/utils/pixelRatio'
-import { useWyAccount } from '@/store/wy/hook'
+import { useWyAccount, useIsWyLiked } from '@/store/wy/hook'
 import { getMyPlaylists, type WyPlaylistItem } from '@/core/wy'
 
 const styles = createStyle({
@@ -33,15 +33,19 @@ const MIN_WIDTH = scaleSizeW(150)
 const PADDING = styles.list.paddingLeft + styles.list.paddingRight
 
 
-const WyListItem = ({ playlist, isWySong, onPress, width }: {
+const WyListItem = ({ playlist, isLikedPlaylist, songId, isWySong, onPress, width }: {
   playlist: WyPlaylistItem
+  isLikedPlaylist: boolean
+  songId: string
   isWySong: boolean
   onPress: () => void
   width: number
 }) => {
   const theme = useTheme()
-  // 非网易云来源的歌没法收藏，禁用态
-  const disabled = !isWySong
+  // 红心歌单是否已有这首歌（与网易云端 likedSongIds 共享状态）
+  const isLiked = useIsWyLiked(songId || '__none__') && isLikedPlaylist
+  // 非网易云来源的歌没法收藏；红心歌单已红心时禁用，避免重复请求
+  const disabled = !isWySong || isLiked
 
   return (
     <View style={{ ...listStyles.listItem, width }}>
@@ -55,7 +59,9 @@ const WyListItem = ({ playlist, isWySong, onPress, width }: {
         onPress={onPress}
         disabled={disabled}
       >
-        <Text numberOfLines={1} size={14} color={theme['c-button-font']}>{playlist.name}</Text>
+        <Text numberOfLines={1} size={14} color={theme['c-button-font']}>
+          {isLiked ? '♥ ' : ''}{playlist.name}
+        </Text>
       </TouchableOpacity>
     </View>
   )
@@ -97,6 +103,7 @@ export default ({ musicInfo, onPress, onWyCollect }: {
   const account = useWyAccount()
   const [wyPlaylists, setWyPlaylists] = useState<WyPlaylistItem[]>([])
   const isWySong = musicInfo.source === 'wy'
+  const songId = String((musicInfo.meta as { songId?: string | number }).songId ?? (isWySong ? musicInfo.id.replace(/^wy_/, '') : ''))
 
   useEffect(() => {
     if (!account || !onWyCollect) {
@@ -105,9 +112,7 @@ export default ({ musicInfo, onPress, onWyCollect }: {
     }
     let active = true
     void getMyPlaylists().then((list) => {
-      // 过滤掉「我喜欢的音乐」（id == uid）：红心入口统一在播放页，
-      // 这里再列一个会和播放页红心形成「两个红心」
-      if (active) setWyPlaylists(list.filter(pl => pl.id !== account.uid))
+      if (active) setWyPlaylists(list)
     }).catch(() => {
       if (active) setWyPlaylists([])
     })
@@ -136,6 +141,8 @@ export default ({ musicInfo, onPress, onWyCollect }: {
                   <WyListItem
                     key={`wy_${pl.id}`}
                     playlist={pl}
+                    isLikedPlaylist={!!account && pl.id === account.uid}
+                    songId={songId}
                     isWySong={isWySong}
                     width={itemWidth}
                     onPress={() => { onWyCollect?.(pl.id, pl.name) }}
