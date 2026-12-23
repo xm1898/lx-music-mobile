@@ -86,7 +86,9 @@ export default {
     // 长度明显偏短说明响应头里的 cookie 被截断了
     if (!body.account?.id) {
       const musicU = (cookie.match(/MUSIC_U=([^;]*)/) || [])[1] || ''
-      throw new Error(`login_expired(${body.code ?? 0}:${body.message ?? ''}) u${musicU.length}`)
+      // +R 表示带 MUSIC_R_U（桌面版会话里有），+C 表示带 __csrf
+      const flags = `${cookie.includes('MUSIC_R_U=') ? '+R' : ''}${cookie.includes('__csrf=') ? '+C' : ''}`
+      throw new Error(`login_expired(${body.code ?? 0}:${body.message ?? ''}) u${musicU.length}${flags}`)
     }
 
     const profile = body.profile || {}

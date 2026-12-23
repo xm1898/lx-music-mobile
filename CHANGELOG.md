@@ -6,6 +6,12 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.20](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.19...v1.9.20) - 2026-12-23
+
+### 修复
+
+- `login_expired` 提示增加 `+R`（带 `MUSIC_R_U`）与 `+C`（带 `__csrf`）标记，用于判断 803 凭证缺了哪个 cookie
+
 ## [1.9.19](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.18...v1.9.19) - 2026-12-23
 
 ### 修复
