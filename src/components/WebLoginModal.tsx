@@ -325,7 +325,7 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
                     ? <QrCodeView url={qrUrl} />
                     : (
                       <View style={styles.qrBox}>
-                        <ActivityIndicator color={theme['c-primary-font']} />
+                        {qrStatus === 'loading' ? <ActivityIndicator color={theme['c-primary-font']} /> : null}
                       </View>
                       )
                 }

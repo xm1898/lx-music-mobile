@@ -64,7 +64,7 @@ const eapiPost = async(uri, data, cookies) => {
       cookie: Object.entries(header).map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('; '),
     },
     form: eapi(uri, { ...data, e_r: false, header }),
-  })
+  }).promise
   // 与桌面版一致：interface 域对部分请求返回 200 空 body，
   // 此时改走 music.163.com 普通接口用同一份参数重试
   const body = resp.body
@@ -78,7 +78,7 @@ const eapiPost = async(uri, data, cookies) => {
       Referer: `${BASE_URL}/`,
     },
     form: data,
-  })
+  }).promise
 }
 
 /**
