@@ -38,6 +38,24 @@ const createAnonymousCookies = () => {
   }
 }
 
+const ignoredCookieKeys = new Set(['path', 'domain', 'expires', 'max-age', 'samesite', 'secure', 'httponly'])
+
+/** 与桌面版 parseSetCookies 一致，RN fetch 的 headers.map 键为小写 */
+const parseSetCookies = headers => {
+  const raw = headers?.['set-cookie'] ?? headers?.['Set-Cookie']
+  const list = raw == null ? [] : Array.isArray(raw) ? raw : [raw]
+  const cookies = {}
+  for (const value of list) {
+    const pair = String(value).split(';')[0]
+    const idx = pair.indexOf('=')
+    if (idx < 1) continue
+    const key = pair.slice(0, idx).trim()
+    if (ignoredCookieKeys.has(key.toLowerCase())) continue
+    cookies[key] = pair.slice(idx + 1).trim()
+  }
+  return cookies
+}
+
 const eapiPost = async(uri, data, cookies) => {
   const header = {
     osver: cookies.osver ?? 'Microsoft-Windows-10-Professional-build-19045-64bit',
@@ -74,7 +92,7 @@ const eapiPost = async(uri, data, cookies) => {
     method: 'post',
     headers: {
       'User-Agent': USER_AGENT,
-      cookie: Object.entries(cookies).map(([key, value]) => `${key}=${value}`).join('; '),
+      cookie: Object.entries(cookies).filter(([key]) => !ignoredCookieKeys.has(key.toLowerCase())).map(([key, value]) => `${key}=${value}`).join('; '),
       Referer: `${BASE_URL}/`,
     },
     form: data,
@@ -93,6 +111,8 @@ export const createQrLogin = async() => {
   if (resp.statusCode !== 200 || body?.code !== 200 || !key) {
     throw new Error(body?.message ?? 'qr_unikey_failed')
   }
+  // 桌面版会把首次响应下发的 Set-Cookie 合并进会话，轮询沿用同一身份
+  Object.assign(cookies, parseSetCookies(resp.headers))
   return {
     key,
     qrUrl: `https://music.163.com/login?codekey=${key}`,
@@ -110,11 +130,14 @@ export const checkQrLogin = async(session) => {
   const body = resp.body
   switch (body?.code) {
     case 803:
-      if (body.cookie) return { status: 'confirmed', cookie: body.cookie }
-      return { status: 'failed', message: body.message }
-    case 802: return { status: 'scanned' }
-    case 801: return { status: 'waiting' }
-    case 800: return { status: 'expired', message: body.message }
-    default: return { status: 'failed', message: body?.message }
+      if (body.cookie) {
+        Object.assign(session.cookies, parseSetCookies(resp.headers))
+        return { status: 'confirmed', cookie: body.cookie }
+      }
+      return { status: 'failed', code: body.code, message: body.message }
+    case 802: return { status: 'scanned', code: body.code }
+    case 801: return { status: 'waiting', code: body.code }
+    case 800: return { status: 'expired', code: body.code, message: body.message }
+    default: return { status: 'failed', code: body?.code, message: body?.message }
   }
 }

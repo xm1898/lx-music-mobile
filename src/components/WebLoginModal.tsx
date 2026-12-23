@@ -1,7 +1,6 @@
 import { forwardRef, memo, useImperativeHandle, useRef, useCallback, useEffect, useMemo, useState } from 'react'
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native'
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Image } from 'react-native'
 import WebView from 'react-native-webview'
-import Svg, { Path } from 'react-native-svg'
 
 import Modal, { type ModalType } from '@/components/common/Modal'
 import { Icon } from '@/components/common/Icon'
@@ -95,26 +94,18 @@ const QR_STATUS_I18N = {
   failed: 'setting_wy_login_qr_failed',
 } as const
 
+// 与桌面版一致：PNG + 2 模块静区，避免无静区 SVG 被扫码器误读
 const QrCodeView = ({ url }: { url: string }) => {
-  const { count, path } = useMemo(() => {
+  const dataUrl = useMemo(() => {
     const qr = qrcode(0, 'M')
     qr.addData(url)
     qr.make()
-    const size = qr.getModuleCount()
-    let d = ''
-    for (let row = 0; row < size; row++) {
-      for (let col = 0; col < size; col++) {
-        if (qr.isDark(row, col)) d += `M${col} ${row}h1v1h-1z`
-      }
-    }
-    return { count: size, path: d }
+    return qr.createDataURL(6, 2)
   }, [url])
 
   return (
     <View style={styles.qrBox}>
-      <Svg width={200} height={200} viewBox={`0 0 ${count} ${count}`}>
-        <Path d={path} fill="#000000" />
-      </Svg>
+      <Image source={{ uri: dataUrl }} style={styles.qrImage} resizeMode="contain" />
     </View>
   )
 }
@@ -155,8 +146,16 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
   const [validating, setValidating] = useState(false)
   const [qrUrl, setQrUrl] = useState('')
   const [qrStatus, setQrStatus] = useState<QrStatus>('loading')
+  const [qrMessage, setQrMessage] = useState('')
   const qrSessionRef = useRef<Awaited<ReturnType<typeof createQrLogin>> | null>(null)
   const qrBusyRef = useRef(false)
+  const qrRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clearAutoRefresh = useCallback(() => {
+    if (qrRefreshTimerRef.current != null) {
+      clearTimeout(qrRefreshTimerRef.current)
+      qrRefreshTimerRef.current = null
+    }
+  }, [])
   // 用 ref 防止轮询闭包读到旧值
   const doneRef = useRef(false)
   const busyRef = useRef(false)
@@ -167,8 +166,10 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
   }, [])
 
   const refreshQr = useCallback(async() => {
+    clearAutoRefresh()
     qrBusyRef.current = true
     setQrStatus('loading')
+    setQrMessage('')
     try {
       const session = await createQrLogin()
       qrSessionRef.current = session
@@ -176,14 +177,16 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
       setQrStatus('waiting')
     } catch (err: any) {
       console.warn('[wy] qr init failed:', err?.message)
+      setQrMessage(String(err?.message ?? ''))
       setQrStatus('failed')
     } finally {
       qrBusyRef.current = false
     }
-  }, [])
+  }, [clearAutoRefresh])
 
   useImperativeHandle(ref, () => ({
     show() {
+      clearAutoRefresh()
       doneRef.current = false
       busyRef.current = false
       qrBusyRef.current = false
@@ -192,6 +195,7 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
       setMode('qr')
       setQrUrl('')
       setQrStatus('loading')
+      setQrMessage('')
       setVisible(true)
       modalRef.current?.setVisible(true)
     },
@@ -222,9 +226,16 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
           setQrStatus('scanned')
         } else if (res.status === 'expired') {
           qrSessionRef.current = null
+          setQrMessage(res.message ?? '')
           setQrStatus('expired')
-          if (timer) clearInterval(timer)
+          // 过期后自动续一张，qrSessionRef 为空期间轮询自动暂停
+          clearAutoRefresh()
+          qrRefreshTimerRef.current = setTimeout(() => {
+            qrRefreshTimerRef.current = null
+            if (active) void refreshQr()
+          }, 3000)
         } else {
+          setQrMessage(res.message ?? '')
           setQrStatus('failed')
         }
       } catch (err: any) {
@@ -242,8 +253,9 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
     return () => {
       active = false
       clearInterval(timer)
+      clearAutoRefresh()
     }
-  }, [visible, mode, refreshQr, handleClose])
+  }, [visible, mode, refreshQr, handleClose, clearAutoRefresh])
 
   /**
    * 从 WebView 的 CookieManager 汇总 cookie（含 httpOnly 的 MUSIC_U）
@@ -329,7 +341,7 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
                       </View>
                       )
                 }
-                <Text size={13} style={styles.qrStatus}>{t(QR_STATUS_I18N[qrStatus])}</Text>
+                <Text size={13} style={styles.qrStatus}>{t(QR_STATUS_I18N[qrStatus])}{qrMessage && (qrStatus === 'expired' || qrStatus === 'failed') ? `（${qrMessage}）` : ''}</Text>
                 {
                   qrStatus === 'expired' || qrStatus === 'failed'
                     ? (
@@ -414,6 +426,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  qrImage: {
+    width: 200,
+    height: 200,
   },
   qrStatus: {
     marginTop: 20,

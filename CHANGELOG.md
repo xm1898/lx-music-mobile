@@ -6,6 +6,12 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.11](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.10...v1.9.11) - 2026-12-23
+
+### 修复
+
+- 扫码登录对齐桌面版：合并 `Set-Cookie`、二维码改用带静区的 PNG、过期自动刷新并展示服务端错误原因
+
 ## [1.9.10](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.9...v1.9.10) - 2026-12-23
 
 ### 修复
