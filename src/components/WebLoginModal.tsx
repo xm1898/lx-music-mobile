@@ -143,7 +143,7 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
   const t = useI18n()
 
   const [visible, setVisible] = useState(false)
-  const [mode, setMode] = useState<LoginMode>('qr')
+  const [mode, setMode] = useState<LoginMode>('web')
   const [validating, setValidating] = useState(false)
   const [qrUrl, setQrUrl] = useState('')
   const [qrStatus, setQrStatus] = useState<QrStatus>('loading')
@@ -195,7 +195,7 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
       qrBusyRef.current = false
       qrSessionRef.current = null
       setValidating(false)
-      setMode('qr')
+      setMode('web')
       setQrUrl('')
       setQrStatus('loading')
       setQrMessage('')
