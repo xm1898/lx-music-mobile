@@ -6,6 +6,12 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.27](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.26...v1.9.27) - 2026-12-24
+
+### 修复
+
+- 修掉 5 个旧文件的 TypeScript 类型报错（定时器类型、播放类型 `listId` 可空、`lrc-file-parser` 已移除的 `offset` 参数、`StyleSheet.compose` 泛型），`tsc` 现在 0 报错
+
 ## [1.9.26](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.25...v1.9.26) - 2026-12-24
 
 ### 调整
