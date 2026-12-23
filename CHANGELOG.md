@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.13](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.12...v1.9.13) - 2026-12-23
+
+### 修复
+
+- 修复扫码确认后提示 `login_expired`：登录 cookie 自带的扫码设备指纹被本地旧 `wyDevice` 覆盖，导致账号校验拿不到 `account`
+- 登录成功后把扫码会话的设备指纹固化到本地，后续启动保持同一台设备
+
 ## [1.9.12](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.11...v1.9.12) - 2026-12-23
 
 ### 修复

@@ -21,7 +21,7 @@ import {
   saveWyDailyRecCache,
 } from '@/utils/data'
 import { clearWebviewCookie } from '@/utils/nativeModules/cookieReader'
-import { loadWyDevice, getWyDeviceCookie, mergeCookies } from '@/utils/musicSdk/wy/device'
+import { loadWyDevice, getWyDeviceCookie, mergeCookies, adoptWyDeviceFromCookie } from '@/utils/musicSdk/wy/device'
 import { clearWyPlayHistory } from '@/core/wyHistory'
 import { toast } from '@/utils/tools'
 import { toNewMusicInfo } from '@/utils'
@@ -97,9 +97,11 @@ export const syncLikedList = async() => {
 export const loginWy = async(cookie: string, silent = false) => {
   if (!isLoginCookie(cookie)) throw new Error('cookie_invalid')
 
-  // 向桌面版看齐：把设备指纹并入登录 cookie，之后所有接口都带同一台"设备"
+  // 向桌面版看齐：登录 cookie 自带扫码会话的设备指纹，优先于旧 wyDevice，
+  // 否则账号校验会因设备不匹配拿不到 account（login_expired）
   await loadWyDevice()
-  cookie = mergeCookies(cookie, getWyDeviceCookie())
+  cookie = mergeCookies(getWyDeviceCookie(), cookie)
+  await adoptWyDeviceFromCookie(cookie)
 
   const account = await fetchAccount(cookie)
   updateSetting({ 'common.wyCookie': cookie })
@@ -151,9 +153,11 @@ export const initWy = async() => {
     return
   }
 
-  // 老版本登录的 cookie 没有设备指纹，补上并落盘（deviceId 一旦生成就固定复用）
+  // 老版本登录的 cookie 没有设备指纹，补上并落盘（deviceId 一旦生成就固定复用）；
+  // 已有设备字段的以 cookie 为准，避免把 MUSIC_U 绑定的设备覆盖掉
   await loadWyDevice()
-  const cookieWithDevice = mergeCookies(cookie, getWyDeviceCookie())
+  const cookieWithDevice = mergeCookies(getWyDeviceCookie(), cookie)
+  await adoptWyDeviceFromCookie(cookieWithDevice)
   if (cookieWithDevice !== cookie) {
     cookie = cookieWithDevice
     updateSetting({ 'common.wyCookie': cookie })

@@ -85,3 +85,34 @@ export const loadWyDevice = async(): Promise<WyDevice> => {
   }
   return loadingPromise
 }
+
+const pickFromCookie = (cookie: string, key: string): string | undefined => {
+  const m = cookie.match(new RegExp(`(?:^|;\\s*)${key}=([^;]*)`))
+  return m?.[1]
+}
+
+/**
+ * 登录成功后把 cookie 里自带的设备指纹固化下来。
+ *
+ * 二维码登录的 MUSIC_U 与申请二维码时那套匿名设备绑定，若继续用旧的 wyDevice
+ * 覆盖，账号校验会返回空 account（login_expired）。这里反过来让 cookie 优先，
+ * 并写回持久化，保证下次启动还是同一台「设备」。
+ */
+export const adoptWyDeviceFromCookie = async(cookie: string): Promise<void> => {
+  const current = await loadWyDevice()
+  const next: WyDevice = {
+    __remember_me: pickFromCookie(cookie, '__remember_me') ?? current.__remember_me,
+    _ntes_nuid: pickFromCookie(cookie, '_ntes_nuid') ?? current._ntes_nuid,
+    _ntes_nnid: pickFromCookie(cookie, '_ntes_nnid') ?? current._ntes_nnid,
+    deviceId: pickFromCookie(cookie, 'deviceId') ?? current.deviceId,
+    os: pickFromCookie(cookie, 'os') ?? current.os,
+    osver: pickFromCookie(cookie, 'osver') ?? current.osver,
+    appver: pickFromCookie(cookie, 'appver') ?? current.appver,
+    channel: pickFromCookie(cookie, 'channel') ?? current.channel,
+  }
+  if (next.deviceId === current.deviceId && next._ntes_nuid === current._ntes_nuid &&
+    next._ntes_nnid === current._ntes_nnid && next.__remember_me === current.__remember_me) return
+  deviceCache = next
+  deviceCookieCache = toCookie(next)
+  await saveData(storageDataPrefix.wyDevice, next)
+}
