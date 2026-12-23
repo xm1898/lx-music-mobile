@@ -6,6 +6,12 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.21](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.20...v1.9.21) - 2026-12-23
+
+### 诊断
+
+- 803 时把完整 `MUSIC_U` 与 `x-refresh-token` 打到 logcat，用于定位新格式凭证（1058 字符）无效的原因
+
 ## [1.9.20](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.19...v1.9.20) - 2026-12-23
 
 ### 修复
