@@ -1,7 +1,6 @@
 import { forwardRef, memo, useImperativeHandle, useRef, useCallback, useEffect, useMemo, useState } from 'react'
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Image, TextInput } from 'react-native'
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Image } from 'react-native'
 import WebView from 'react-native-webview'
-import Clipboard from '@react-native-clipboard/clipboard'
 
 import Modal, { type ModalType } from '@/components/common/Modal'
 import { Icon } from '@/components/common/Icon'
@@ -130,13 +129,11 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
   const t = useI18n()
 
   const [visible, setVisible] = useState(false)
-  const [mode, setMode] = useState<LoginMode>('web')
+  const [mode, setMode] = useState<LoginMode>('qr')
   const [validating, setValidating] = useState(false)
   const [qrUrl, setQrUrl] = useState('')
   const [qrStatus, setQrStatus] = useState<QrStatus>('loading')
   const [qrMessage, setQrMessage] = useState('')
-  const [cookieInput, setCookieInput] = useState('')
-  const [showCookieInput, setShowCookieInput] = useState(false)
   const qrSessionRef = useRef<Awaited<ReturnType<typeof createQrLogin>> | null>(null)
   const qrBusyRef = useRef(false)
   const qrRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -261,26 +258,14 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
       qrBusyRef.current = false
       qrSessionRef.current = null
       setValidating(false)
-      setMode('web')
+      setMode('qr')
       setQrUrl('')
       setQrStatus('loading')
       setQrMessage('')
-      setCookieInput('')
-      setShowCookieInput(false)
       setVisible(true)
       modalRef.current?.setVisible(true)
     },
   }))
-
-  const openCookieInput = useCallback(async() => {
-    setShowCookieInput(true)
-    if (cookieInput) return
-    // 剪贴板里已经有 cookie 就自动填进去，省一次粘贴
-    try {
-      const text = String(await Clipboard.getString() ?? '').trim()
-      if (text.includes('MUSIC_U=')) setCookieInput(text)
-    } catch {}
-  }, [cookieInput])
 
   useEffect(() => {
     if (!visible || mode !== 'qr') return
@@ -380,34 +365,6 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
   }, [visible, mode, refreshQr, handleClose, clearAutoRefresh, loginWithCookie])
 
 
-  // 扫码通道被服务端凭证问题卡住时的兜底：直接粘贴电脑版的 cookie
-  const doCookieLogin = useCallback(async(raw: string) => {
-    let value = raw.trim()
-    // 允许只粘贴 MUSIC_U 的值（纯十六进制长串），自动补上前缀
-    if (!value.includes('MUSIC_U=') && /^[0-9A-Fa-f]{500,}$/.test(value)) value = `MUSIC_U=${value}`
-    if (!value.includes('MUSIC_U=')) {
-      setQrMessage(t('setting_wy_login_cookie_invalid'))
-      setQrStatus('failed')
-      return
-    }
-    doneRef.current = true
-    busyRef.current = true
-    setValidating(true)
-    try {
-      await loginWithCookie(value)
-      void flushWebviewCookie()
-      handleClose()
-    } catch (err: any) {
-      console.warn('[wy] cookie login failed:', err?.message)
-      doneRef.current = false
-      setQrMessage(String(err?.message ?? ''))
-      setQrStatus('failed')
-    } finally {
-      busyRef.current = false
-      setValidating(false)
-    }
-  }, [handleClose, t, loginWithCookie])
-
   /**
    * 从 WebView 的 CookieManager 汇总 cookie（含 httpOnly 的 MUSIC_U）
    * 原生侧返回的已经是 "name=value; name2=value2"，这里只做去重合并
@@ -503,36 +460,6 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
                       )
                     : null
                 }
-                <View style={styles.cookieBox}>
-                  {showCookieInput
-                    ? (
-                      <>
-                        <TextInput
-                          value={cookieInput}
-                          onChangeText={setCookieInput}
-                          placeholder={t('setting_wy_login_cookie_placeholder')}
-                          placeholderTextColor="#999999"
-                          multiline
-                          autoCapitalize="none"
-                          autoCorrect={false}
-                          style={[styles.cookieInput, { color: theme['c-font'], borderColor: theme['c-border-background'] }]}
-                        />
-                        <View style={styles.cookieActions}>
-                          <TouchableOpacity onPress={() => { setShowCookieInput(false) }} style={styles.cookieAction}>
-                            <Text size={13} style={styles.cookieCancel}>{t('setting_wy_login_cookie_cancel')}</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity onPress={() => { void doCookieLogin(cookieInput) }} style={styles.cookieAction}>
-                            <Text size={13} color={theme['c-primary-font']}>{t('setting_wy_login_cookie_submit')}</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </>
-                      )
-                    : (
-                      <TouchableOpacity onPress={() => { void openCookieInput() }} style={styles.cookieEntry}>
-                        <Text size={12} color={theme['c-primary-font']}>{t('setting_wy_login_cookie_entry')}</Text>
-                      </TouchableOpacity>
-                      )}
-                </View>
                 {/*
                   隐藏的兜底通道：让浏览器引擎自己打开同一个二维码页。
                   扫码确认后 MUSIC_U 由 CookieManager 写入，比手工拼 cookie 可靠。
@@ -653,38 +580,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 18,
     borderRadius: 6,
-  },
-  cookieBox: {
-    marginTop: 18,
-    width: '100%',
-    alignItems: 'center',
-  },
-  cookieEntry: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-  },
-  cookieInput: {
-    width: '100%',
-    height: 88,
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    fontSize: 12,
-    textAlignVertical: 'top',
-  },
-  cookieActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    width: '100%',
-    marginTop: 8,
-  },
-  cookieAction: {
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-  },
-  cookieCancel: {
-    opacity: 0.6,
   },
   mask: {
     position: 'absolute',

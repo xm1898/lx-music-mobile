@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.26](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.25...v1.9.26) - 2026-12-24
+
+### 调整
+
+- 网易云登录弹窗默认改为扫码登录，右上角切换短信登录
+- 移除粘贴 Cookie 登录的代码与文案
+
 ## [1.9.25](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.24...v1.9.25) - 2026-12-23
 
 ### 修复
