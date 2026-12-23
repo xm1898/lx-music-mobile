@@ -52,16 +52,24 @@ export default {
 
     let body
     let statusCode = 0
-    ;({ body, statusCode } = await request('https://music.163.com/weapi/w/nuser/account/get', cookie))
-    // 新版路径拿不到时回落到旧版路径，两者返回结构一致
+    // 桌面版同款：明文 GET 校验，客户端扫码下发的 MUSIC_U 兼容性最好
+    ;({ body, statusCode } = await httpFetch('https://music.163.com/api/nuser/account/get', {
+      method: 'get',
+      headers: createHeaders(cookie),
+    }).promise)
     if (statusCode !== 200 || !body?.account?.id) {
-      const res = await request('https://music.163.com/weapi/nuser/account/get', cookie)
-      body = res.body
-      statusCode = res.statusCode
+      ;({ body, statusCode } = await request('https://music.163.com/weapi/w/nuser/account/get', cookie))
+      // 新版路径拿不到时回落到旧版路径，两者返回结构一致
+      if (statusCode !== 200 || !body?.account?.id) {
+        const res = await request('https://music.163.com/weapi/nuser/account/get', cookie)
+        body = res.body
+        statusCode = res.statusCode
+      }
     }
 
     if (statusCode !== 200 || body.code !== 200) throw new Error(body.message || 'get_account_failed')
-    if (!body.account?.id) throw new Error('login_expired')
+    // 带上服务端原始 code/message，便于区分「凭证无效」和「设备不匹配」
+    if (!body.account?.id) throw new Error(`login_expired(${body.code ?? 0}:${body.message ?? ''})`)
 
     const profile = body.profile || {}
     return {

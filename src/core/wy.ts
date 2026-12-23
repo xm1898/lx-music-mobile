@@ -181,7 +181,7 @@ export const initWy = async() => {
   } catch (err: any) {
     writeLog.warn('[wy] init failed', err.message)
     // 只有明确判定登录失效才清 cookie，网络错误保留登录态
-    if (err.message === 'login_expired' || err.message === 'cookie_invalid') {
+    if (err.message.startsWith('login_expired') || err.message === 'cookie_invalid') {
       await logoutWy()
     }
   }

@@ -12,6 +12,7 @@ Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
 - 修复扫码确认后提示 `login_expired`：登录 cookie 自带的扫码设备指纹被本地旧 `wyDevice` 覆盖，导致账号校验拿不到 `account`
 - 登录成功后把扫码会话的设备指纹固化到本地，后续启动保持同一台设备
+- 账号校验改为先走桌面版同款明文 `GET /api/nuser/account/get`，再回落到 weapi，兼容客户端扫码下发的凭证
 
 ## [1.9.12](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.11...v1.9.12) - 2026-12-23
 
