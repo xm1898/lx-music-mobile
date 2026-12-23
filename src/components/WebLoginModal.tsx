@@ -1,6 +1,7 @@
-import { forwardRef, memo, useImperativeHandle, useRef, useCallback, useEffect, useState } from 'react'
+import { forwardRef, memo, useImperativeHandle, useRef, useCallback, useEffect, useMemo, useState } from 'react'
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native'
 import WebView from 'react-native-webview'
+import Svg, { Path } from 'react-native-svg'
 
 import Modal, { type ModalType } from '@/components/common/Modal'
 import { Icon } from '@/components/common/Icon'
@@ -11,7 +12,9 @@ import { useI18n } from '@/lang'
 import { loginWy } from '@/core/wy'
 import { getWebviewCookie, flushWebviewCookie } from '@/utils/nativeModules/cookieReader'
 import { isLoginCookie } from '@/utils/musicSdk/wy/user'
+import { createQrLogin, checkQrLogin } from '@/utils/musicSdk/wy/qrLogin'
 import { WY_UA } from '@/utils/musicSdk/wy/ua'
+import qrcode from '@/utils/vendor/qrcode'
 
 const LOGIN_URL = 'https://music.163.com/m/login'
 // source 必须是稳定引用：网易云页会随播放进度频繁重渲染，
@@ -24,7 +27,7 @@ const COOKIE_URLS = ['https://music.163.com', LOGIN_URL]
 const POLL_INTERVAL = 1500
 
 /**
- * 登录页注入脚本，解决两个 WebView 内的死结：
+ * 登录页注入脚本，解决两个 WebView 内的死结（账号登录备用通道）：
  * 1. 「同意条款」是 span 不是 checkbox，原生点击不会触发勾选
  * 2. 易盾滑块依赖 body 级 touchmove，页面自身的拦截会让滑块拖不动
  */
@@ -81,11 +84,50 @@ const INJECT_BEFORE_LOAD = `
 })();
 `
 
+type LoginMode = 'qr' | 'web'
+type QrStatus = 'loading' | 'waiting' | 'scanned' | 'expired' | 'failed'
+
+const QR_STATUS_I18N = {
+  loading: 'setting_wy_login_qr_loading',
+  waiting: 'setting_wy_login_qr_waiting',
+  scanned: 'setting_wy_login_qr_scanned',
+  expired: 'setting_wy_login_qr_expired',
+  failed: 'setting_wy_login_qr_failed',
+} as const
+
+const QrCodeView = ({ url }: { url: string }) => {
+  const { count, path } = useMemo(() => {
+    const qr = qrcode(0, 'M')
+    qr.addData(url)
+    qr.make()
+    const size = qr.getModuleCount()
+    let d = ''
+    for (let row = 0; row < size; row++) {
+      for (let col = 0; col < size; col++) {
+        if (qr.isDark(row, col)) d += `M${col} ${row}h1v1h-1z`
+      }
+    }
+    return { count: size, path: d }
+  }, [url])
+
+  return (
+    <View style={styles.qrBox}>
+      <Svg width={200} height={200} viewBox={`0 0 ${count} ${count}`}>
+        <Path d={path} fill="#000000" />
+      </Svg>
+    </View>
+  )
+}
+
 export interface WebLoginModalType {
   show: () => void
 }
 
-const Header = ({ onClose }: { onClose: () => void }) => {
+const Header = ({ onClose, mode, onToggleMode }: {
+  onClose: () => void
+  mode: LoginMode
+  onToggleMode: () => void
+}) => {
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
   const t = useI18n()
@@ -96,7 +138,9 @@ const Header = ({ onClose }: { onClose: () => void }) => {
         <Icon name="chevron-left" size={20} color={theme['c-font']} />
       </TouchableOpacity>
       <Text size={16}>{t('setting_wy_login_title')}</Text>
-      <View style={styles.backButton} />
+      <TouchableOpacity onPress={onToggleMode} style={styles.modeButton}>
+        <Text size={13} color={theme['c-primary-font']}>{t(mode === 'qr' ? 'setting_wy_login_account' : 'setting_wy_login_qr')}</Text>
+      </TouchableOpacity>
     </View>
   )
 }
@@ -107,25 +151,99 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
   const t = useI18n()
 
   const [visible, setVisible] = useState(false)
+  const [mode, setMode] = useState<LoginMode>('qr')
   const [validating, setValidating] = useState(false)
+  const [qrUrl, setQrUrl] = useState('')
+  const [qrStatus, setQrStatus] = useState<QrStatus>('loading')
+  const qrSessionRef = useRef<Awaited<ReturnType<typeof createQrLogin>> | null>(null)
+  const qrBusyRef = useRef(false)
   // 用 ref 防止轮询闭包读到旧值
   const doneRef = useRef(false)
   const busyRef = useRef(false)
-
-  useImperativeHandle(ref, () => ({
-    show() {
-      doneRef.current = false
-      busyRef.current = false
-      setValidating(false)
-      setVisible(true)
-      modalRef.current?.setVisible(true)
-    },
-  }))
 
   const handleClose = useCallback(() => {
     setVisible(false)
     modalRef.current?.setVisible(false)
   }, [])
+
+  const refreshQr = useCallback(async() => {
+    qrBusyRef.current = true
+    setQrStatus('loading')
+    try {
+      const session = await createQrLogin()
+      qrSessionRef.current = session
+      setQrUrl(session.qrUrl)
+      setQrStatus('waiting')
+    } catch (err: any) {
+      console.warn('[wy] qr init failed:', err?.message)
+      setQrStatus('failed')
+    } finally {
+      qrBusyRef.current = false
+    }
+  }, [])
+
+  useImperativeHandle(ref, () => ({
+    show() {
+      doneRef.current = false
+      busyRef.current = false
+      qrBusyRef.current = false
+      qrSessionRef.current = null
+      setValidating(false)
+      setMode('qr')
+      setQrUrl('')
+      setQrStatus('loading')
+      setVisible(true)
+      modalRef.current?.setVisible(true)
+    },
+  }))
+
+  useEffect(() => {
+    if (!visible || mode !== 'qr') return
+    let timer: ReturnType<typeof setInterval>
+    let active = true
+
+    const check = async() => {
+      const session = qrSessionRef.current
+      if (!session || qrBusyRef.current || doneRef.current || busyRef.current) return
+      qrBusyRef.current = true
+      try {
+        const res = await checkQrLogin(session)
+        if (!active || doneRef.current) return
+        if (res.status === 'confirmed' && res.cookie) {
+          doneRef.current = true
+          busyRef.current = true
+          setValidating(true)
+          await loginWy(res.cookie)
+          void flushWebviewCookie()
+          handleClose()
+        } else if (res.status === 'waiting') {
+          setQrStatus('waiting')
+        } else if (res.status === 'scanned') {
+          setQrStatus('scanned')
+        } else if (res.status === 'expired') {
+          qrSessionRef.current = null
+          setQrStatus('expired')
+          if (timer) clearInterval(timer)
+        } else {
+          setQrStatus('failed')
+        }
+      } catch (err: any) {
+        // 网络抖动不切状态，下一轮继续轮询
+        console.warn('[wy] qr check failed:', err?.message)
+      } finally {
+        qrBusyRef.current = false
+        busyRef.current = false
+        setValidating(false)
+      }
+    }
+
+    void refreshQr()
+    timer = setInterval(() => { void check() }, POLL_INTERVAL)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [visible, mode, refreshQr, handleClose])
 
   /**
    * 从 WebView 的 CookieManager 汇总 cookie（含 httpOnly 的 MUSIC_U）
@@ -154,7 +272,7 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
   }, [])
 
   useEffect(() => {
-    if (!visible) return
+    if (!visible || mode !== 'web') return
     let timer: ReturnType<typeof setInterval>
 
     const check = async() => {
@@ -186,27 +304,57 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
 
     timer = setInterval(() => { void check() }, POLL_INTERVAL)
     return () => { clearInterval(timer) }
-  }, [visible, handleClose, collectCookie])
+  }, [visible, mode, handleClose, collectCookie])
 
   return (
     <Modal ref={modalRef} onHide={() => { setVisible(false) }} statusBarPadding={false} bgHide={false}>
       <View style={[styles.container, { backgroundColor: theme['c-content-background'] }]}>
-        <Header onClose={handleClose} />
+        <Header
+          onClose={handleClose}
+          mode={mode}
+          onToggleMode={() => { setMode(mode === 'qr' ? 'web' : 'qr') }}
+        />
         {
-          visible
+          mode === 'qr'
             ? (
-              <WebView
-                source={LOGIN_SOURCE}
-                injectedJavaScriptBeforeContentLoaded={INJECT_BEFORE_LOAD}
-                userAgent={WY_UA}
-                thirdPartyCookiesEnabled
-                sharedCookiesEnabled
-                domStorageEnabled
-                javaScriptEnabled
-                style={styles.webview}
-              />
+              <View style={styles.qrContainer}>
+                <Text size={16}>{t('setting_wy_login_qr_title')}</Text>
+                <Text size={12} style={styles.qrDesc}>{t('setting_wy_login_qr_desc')}</Text>
+                {
+                  qrUrl
+                    ? <QrCodeView url={qrUrl} />
+                    : (
+                      <View style={styles.qrBox}>
+                        <ActivityIndicator color={theme['c-primary-font']} />
+                      </View>
+                      )
+                }
+                <Text size={13} style={styles.qrStatus}>{t(QR_STATUS_I18N[qrStatus])}</Text>
+                {
+                  qrStatus === 'expired' || qrStatus === 'failed'
+                    ? (
+                      <TouchableOpacity onPress={() => { void refreshQr() }} style={styles.refreshButton}>
+                        <Text size={13} color={theme['c-primary-font']}>{t('setting_wy_login_qr_refresh')}</Text>
+                      </TouchableOpacity>
+                      )
+                    : null
+                }
+              </View>
               )
-            : null
+            : visible
+              ? (
+                <WebView
+                  source={LOGIN_SOURCE}
+                  injectedJavaScriptBeforeContentLoaded={INJECT_BEFORE_LOAD}
+                  userAgent={WY_UA}
+                  thirdPartyCookiesEnabled
+                  sharedCookiesEnabled
+                  domStorageEnabled
+                  javaScriptEnabled
+                  style={styles.webview}
+                />
+                )
+              : null
         }
         {
           validating
@@ -238,9 +386,44 @@ const styles = StyleSheet.create({
     padding: 5,
     width: 34,
   },
+  modeButton: {
+    paddingVertical: 5,
+    paddingHorizontal: 6,
+  },
   webview: {
     flex: 1,
     backgroundColor: 'transparent',
+  },
+  qrContainer: {
+    flex: 1,
+    alignItems: 'center',
+    paddingTop: 40,
+    paddingHorizontal: 24,
+  },
+  qrDesc: {
+    marginTop: 8,
+    textAlign: 'center',
+    opacity: 0.65,
+  },
+  qrBox: {
+    width: 224,
+    height: 224,
+    marginTop: 24,
+    padding: 12,
+    backgroundColor: '#ffffff',
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  qrStatus: {
+    marginTop: 20,
+    textAlign: 'center',
+  },
+  refreshButton: {
+    marginTop: 16,
+    paddingVertical: 8,
+    paddingHorizontal: 18,
+    borderRadius: 6,
   },
   mask: {
     position: 'absolute',

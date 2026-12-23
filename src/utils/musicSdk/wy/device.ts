@@ -5,12 +5,11 @@ import { storageDataPrefix } from '@/config/constant'
 export { WY_UA } from './ua'
 
 /**
- * 网易云「设备指纹」——参照桌面版 account/providers/wy.ts 的 createAnonymousCookies。
+ * 网易云「设备指纹」——与桌面版 account/providers/wy.ts 的 createAnonymousCookies 一致。
  *
- * 桌面版登录和接口请求共用同一套 deviceId/_ntes_nuid，且 UA 一致，所以不容易被风控踢下线；
- * 手机端之前只有裸 MUSIC_U cookie、登录 UA 与请求 UA 还不一致，才频繁掉线。
- *
- * 这里生成一份持久化设备指纹：第一次登录后固定下来，之后一直复用。
+ * 桌面版登录（客户端二维码）和接口请求共用同一套 PC 客户端 deviceId/_ntes_nuid，
+ * 所以不容易被风控；手机端之前只有裸 MUSIC_U cookie、且登录 UA 与请求 UA 不一致，
+ * 才频繁掉线。这里生成同一套持久化 PC 设备指纹，第一次登录后固定复用。
  */
 
 export interface WyDevice {
@@ -64,8 +63,8 @@ const doLoad = async(): Promise<WyDevice> => {
       _ntes_nuid: nuid,
       _ntes_nnid: `${nuid},${Date.now()}`,
       deviceId: randomHex(52).toUpperCase(),
-      os: 'android',
-      osver: 'Android 13',
+      os: 'pc',
+      osver: 'Microsoft-Windows-10-Professional-build-19045-64bit',
       appver: '3.1.17.204416',
       channel: 'netease',
     }

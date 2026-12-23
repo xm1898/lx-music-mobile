@@ -1,0 +1,120 @@
+/**
+ * 网易云「客户端二维码登录」——与桌面版 account/providers/wy.ts 保持同一套身份。
+ *
+ * 桌面版不会被风控，是因为它根本不走 /m/login 网页，而是用 NeteaseMusic 客户端 UA
+ * + eapi 协议 + PC 设备指纹请求 /api/login/qrcode/unikey 与 /api/login/qrcode/client/login，
+ * 用户用官方网易云 App 扫码确认后直接拿到 MUSIC_U。
+ *
+ * 手机端复用这套流程，把二维码显示出来给用户用另一台设备（或电脑版）扫码即可，
+ * 彻底绕开移动 Web 登录页的易盾滑块和「设备环境异常」风控。
+ */
+import { httpFetch } from '../../request'
+import { eapi } from './utils/crypto'
+
+const BASE_URL = 'https://music.163.com'
+const INTERFACE_URL = 'https://interface.music.163.com'
+const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+const DESKTOP_USER_AGENT = 'NeteaseMusic/9.1.65.240927161425 CFNetwork/1496.0.7 Darwin/23.5.0'
+
+const randomHex = len => {
+  const chars = '0123456789abcdef'
+  let s = ''
+  while (s.length < len) s += chars[Math.floor(Math.random() * chars.length)]
+  return s
+}
+
+/** 与桌面版 createAnonymousCookies 一致 */
+const createAnonymousCookies = () => {
+  const nuid = randomHex(32)
+  return {
+    __remember_me: 'true',
+    _ntes_nuid: nuid,
+    _ntes_nnid: `${nuid},${Date.now()}`,
+    deviceId: randomHex(52).toUpperCase(),
+    os: 'pc',
+    osver: 'Microsoft-Windows-10-Professional-build-19045-64bit',
+    appver: '3.1.17.204416',
+    channel: 'netease',
+  }
+}
+
+const eapiPost = async(uri, data, cookies) => {
+  const header = {
+    osver: cookies.osver ?? 'Microsoft-Windows-10-Professional-build-19045-64bit',
+    deviceId: cookies.deviceId ?? randomHex(52).toUpperCase(),
+    os: cookies.os ?? 'pc',
+    appver: cookies.appver ?? '3.1.17.204416',
+    versioncode: '140',
+    mobilename: '',
+    buildver: Date.now().toString().slice(0, 10),
+    resolution: '1920x1080',
+    __csrf: cookies.__csrf ?? '',
+    channel: cookies.channel ?? 'netease',
+    requestId: `${Date.now()}_${String(Math.floor(Math.random() * 1000)).padStart(4, '0')}`,
+  }
+  if (cookies.MUSIC_U) header.MUSIC_U = cookies.MUSIC_U
+  if (cookies.MUSIC_A) header.MUSIC_A = cookies.MUSIC_A
+
+  // 必须显式传小写 headers.cookie，否则 request.js 会自动注入旧的 wyCookie，
+  // 让匿名二维码登录带上旧账号身份，容易触发风控
+  const resp = await httpFetch(`${INTERFACE_URL}${uri.replace(/^\/api/, '/eapi')}`, {
+    method: 'post',
+    headers: {
+      'User-Agent': DESKTOP_USER_AGENT,
+      cookie: Object.entries(header).map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('; '),
+    },
+    form: eapi(uri, { ...data, e_r: false, header }),
+  })
+  // 与桌面版一致：interface 域对部分请求返回 200 空 body，
+  // 此时改走 music.163.com 普通接口用同一份参数重试
+  const body = resp.body
+  const isEmpty = resp.statusCode === 200 && (body == null || typeof body !== 'object' || body.code === undefined)
+  if (!isEmpty) return resp
+  return httpFetch(`${BASE_URL}${uri}`, {
+    method: 'post',
+    headers: {
+      'User-Agent': USER_AGENT,
+      cookie: Object.entries(cookies).map(([key, value]) => `${key}=${value}`).join('; '),
+      Referer: `${BASE_URL}/`,
+    },
+    form: data,
+  })
+}
+
+/**
+ * 申请二维码密钥，返回供渲染的登录链接
+ * @returns {Promise<{ key: string, qrUrl: string, cookies: Record<string, string> }>}
+ */
+export const createQrLogin = async() => {
+  const cookies = createAnonymousCookies()
+  const resp = await eapiPost('/api/login/qrcode/unikey', { type: 3 }, cookies)
+  const body = resp.body
+  const key = body?.data?.unikey ?? body?.unikey
+  if (resp.statusCode !== 200 || body?.code !== 200 || !key) {
+    throw new Error(body?.message ?? 'qr_unikey_failed')
+  }
+  return {
+    key,
+    qrUrl: `https://music.163.com/login?codekey=${key}`,
+    cookies,
+  }
+}
+
+/**
+ * 轮询扫码状态：801 等待 / 802 已扫码 / 803 确认 / 800 过期
+ * @param {{ key: string, qrUrl: string, cookies: Record<string, string> }} session
+ * @returns {Promise<{ status: 'waiting' | 'scanned' | 'expired' | 'confirmed' | 'failed', cookie?: string, message?: string }>}
+ */
+export const checkQrLogin = async(session) => {
+  const resp = await eapiPost('/api/login/qrcode/client/login', { key: session.key, type: 3 }, session.cookies)
+  const body = resp.body
+  switch (body?.code) {
+    case 803:
+      if (body.cookie) return { status: 'confirmed', cookie: body.cookie }
+      return { status: 'failed', message: body.message }
+    case 802: return { status: 'scanned' }
+    case 801: return { status: 'waiting' }
+    case 800: return { status: 'expired', message: body.message }
+    default: return { status: 'failed', message: body?.message }
+  }
+}
