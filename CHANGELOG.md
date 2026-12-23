@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.25](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.24...v1.9.25) - 2026-12-23
+
+### 修复
+
+- 扫码 / 粘贴 Cookie 登录的账号校验改走 WebView（Chrome 内核），修复 803 拿到 MUSIC_U 后仍提示 `login_expired` 登不上的问题
+- WebView 校验通过后直接落盘账号信息，不再依赖被网易云 TLS 指纹风控拦下的手机端账号接口
+
 ## [1.9.24](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.23...v1.9.24) - 2026-12-23
 
 ### 修复

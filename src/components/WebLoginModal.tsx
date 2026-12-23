@@ -10,7 +10,8 @@ import { useTheme } from '@/store/theme/hook'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useI18n } from '@/lang'
 import { loginWy } from '@/core/wy'
-import { getWebviewCookie, flushWebviewCookie } from '@/utils/nativeModules/cookieReader'
+import { type WyAccountInfo } from '@/store/wy/state'
+import { getWebviewCookie, setWebviewCookie, flushWebviewCookie } from '@/utils/nativeModules/cookieReader'
 import { isLoginCookie } from '@/utils/musicSdk/wy/user'
 import { createQrLogin, checkQrLogin } from '@/utils/musicSdk/wy/qrLogin'
 import { WY_UA } from '@/utils/musicSdk/wy/ua'
@@ -154,6 +155,85 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
     modalRef.current?.setVisible(false)
   }, [])
 
+  /**
+   * 账号校验交给 WebView 做。
+   * 手机端 okhttp 的 TLS 指纹会被网易云识别成第三方客户端，账号接口固定返回空 account，
+   * 而 WebView 是 Chrome 内核，指纹与真实浏览器一致，能正常拿到账号。
+   */
+  const webviewRef = useRef<any>(null)
+  const qrWebviewRef = useRef<any>(null)
+  const acctResolverRef = useRef<((msg: any) => void) | null>(null)
+
+  const fetchAccountViaWebview = useCallback(async() => new Promise<any>((resolve, reject) => {
+    acctResolverRef.current = resolve
+    // 两个模式各有一个 WebView：账号/手机号登录用弹窗里的 WebView，扫码模式用隐藏的二维码页 WebView，
+    // 两者都在 https://music.163.com 源下，随便哪个都能带 CookieManager 里的登录态发起同源请求
+    const target = webviewRef.current ?? qrWebviewRef.current
+    if (!target) {
+      acctResolverRef.current = null
+      reject(new Error('webview_unavailable'))
+      return
+    }
+    target.injectJavaScript(`
+      fetch('https://music.163.com/api/nuser/account/get', { credentials: 'include' })
+        .then(function(r){ return r.json() })
+        .then(function(d){ window.ReactNativeWebView.postMessage(JSON.stringify({ __wyAcct: 1, body: d })) })
+        .catch(function(e){ window.ReactNativeWebView.postMessage(JSON.stringify({ __wyAcct: 1, error: String(e) })) });
+      true;
+    `)
+    setTimeout(() => {
+      if (acctResolverRef.current === resolve) {
+        acctResolverRef.current = null
+        reject(new Error('webview_account_timeout'))
+      }
+    }, 8000)
+  }), [])
+
+  const handleWebviewMessage = useCallback((e: any) => {
+    try {
+      const msg = JSON.parse(String(e?.nativeEvent?.data ?? '{}'))
+      if (msg?.__wyAcct) {
+        const resolve = acctResolverRef.current
+        acctResolverRef.current = null
+        resolve?.(msg)
+      }
+    } catch {}
+  }, [])
+
+  const toAccount = useCallback((body: any) => {
+    const id = body?.account?.id
+    if (!id) throw new Error('account_empty')
+    return {
+      uid: String(id),
+      nickname: body.profile?.nickname || `用户${id}`,
+      avatarUrl: body.profile?.avatarUrl || '',
+      vipType: Number(body.profile?.vipType ?? body.account.vipType ?? 0),
+    }
+  }, [])
+
+  /**
+   * 用 cookie 完成登录：
+   * 先把凭证写进 WebView 的 CookieManager，再用 WebView（Chrome 内核 + Chrome TLS 指纹）
+   * 请求一次账号接口拿 account。手机 okhttp 的 TLS 指纹会被网易云判成第三方客户端，
+   * account 固定返回 null，直接 loginWy 会报 login_expired；WebView 校验失败才回落原生。
+   */
+  const loginWithCookie = useCallback(async(cookie: string, silent = false) => {
+    let presetAccount: WyAccountInfo | undefined
+    try {
+      if (webviewRef.current ?? qrWebviewRef.current) {
+        for (const item of cookie.split(';')) {
+          const kv = item.trim()
+          if (kv.includes('=')) await setWebviewCookie('https://music.163.com', kv)
+        }
+        const msg = await fetchAccountViaWebview()
+        if (!msg.error && msg.body) presetAccount = toAccount(msg.body)
+      }
+    } catch (err: any) {
+      console.log('[wy] webview validate skipped:', err?.message)
+    }
+    return loginWy(cookie, silent, presetAccount)
+  }, [fetchAccountViaWebview, toAccount])
+
   const refreshQr = useCallback(async() => {
     clearAutoRefresh()
     qrBusyRef.current = true
@@ -192,34 +272,6 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
     },
   }))
 
-  // 扫码通道被服务端凭证问题卡住时的兜底：直接粘贴电脑版的 cookie
-  const doCookieLogin = useCallback(async(raw: string) => {
-    let value = raw.trim()
-    // 允许只粘贴 MUSIC_U 的值（纯十六进制长串），自动补上前缀
-    if (!value.includes('MUSIC_U=') && /^[0-9A-Fa-f]{500,}$/.test(value)) value = `MUSIC_U=${value}`
-    if (!value.includes('MUSIC_U=')) {
-      setQrMessage(t('setting_wy_login_cookie_invalid'))
-      setQrStatus('failed')
-      return
-    }
-    doneRef.current = true
-    busyRef.current = true
-    setValidating(true)
-    try {
-      await loginWy(value)
-      void flushWebviewCookie()
-      handleClose()
-    } catch (err: any) {
-      console.warn('[wy] cookie login failed:', err?.message)
-      doneRef.current = false
-      setQrMessage(String(err?.message ?? ''))
-      setQrStatus('failed')
-    } finally {
-      busyRef.current = false
-      setValidating(false)
-    }
-  }, [handleClose, t])
-
   const openCookieInput = useCallback(async() => {
     setShowCookieInput(true)
     if (cookieInput) return
@@ -247,7 +299,7 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
           busyRef.current = true
           setValidating(true)
           try {
-            await loginWy(res.cookie)
+            await loginWithCookie(res.cookie)
             void flushWebviewCookie()
             handleClose()
           } catch (err: any) {
@@ -270,7 +322,7 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
             }
             if (webCookie && isLoginCookie(webCookie)) {
               try {
-                await loginWy(webCookie)
+                await loginWithCookie(webCookie)
                 void flushWebviewCookie()
                 handleClose()
                 return
@@ -325,54 +377,36 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
       clearInterval(timer)
       clearAutoRefresh()
     }
-  }, [visible, mode, refreshQr, handleClose, clearAutoRefresh])
+  }, [visible, mode, refreshQr, handleClose, clearAutoRefresh, loginWithCookie])
 
-  /**
-   * 账号校验交给 WebView 做。
-   * 手机端 okhttp 的 TLS 指纹会被网易云识别成第三方客户端，账号接口固定返回空 account，
-   * 而 WebView 是 Chrome 内核，指纹与真实浏览器一致，能正常拿到账号。
-   */
-  const webviewRef = useRef<any>(null)
-  const acctResolverRef = useRef<((msg: any) => void) | null>(null)
 
-  const fetchAccountViaWebview = useCallback(async() => new Promise<any>((resolve, reject) => {
-    acctResolverRef.current = resolve
-    webviewRef.current?.injectJavaScript(`
-      fetch('https://music.163.com/api/nuser/account/get', { credentials: 'include' })
-        .then(function(r){ return r.json() })
-        .then(function(d){ window.ReactNativeWebView.postMessage(JSON.stringify({ __wyAcct: 1, body: d })) })
-        .catch(function(e){ window.ReactNativeWebView.postMessage(JSON.stringify({ __wyAcct: 1, error: String(e) })) });
-      true;
-    `)
-    setTimeout(() => {
-      if (acctResolverRef.current === resolve) {
-        acctResolverRef.current = null
-        reject(new Error('webview_account_timeout'))
-      }
-    }, 8000)
-  }), [])
-
-  const handleWebviewMessage = useCallback((e: any) => {
-    try {
-      const msg = JSON.parse(String(e?.nativeEvent?.data ?? '{}'))
-      if (msg?.__wyAcct) {
-        const resolve = acctResolverRef.current
-        acctResolverRef.current = null
-        resolve?.(msg)
-      }
-    } catch {}
-  }, [])
-
-  const toAccount = useCallback((body: any) => {
-    const id = body?.account?.id
-    if (!id) throw new Error('account_empty')
-    return {
-      uid: String(id),
-      nickname: body.profile?.nickname || `用户${id}`,
-      avatarUrl: body.profile?.avatarUrl || '',
-      vipType: Number(body.profile?.vipType ?? body.account.vipType ?? 0),
+  // 扫码通道被服务端凭证问题卡住时的兜底：直接粘贴电脑版的 cookie
+  const doCookieLogin = useCallback(async(raw: string) => {
+    let value = raw.trim()
+    // 允许只粘贴 MUSIC_U 的值（纯十六进制长串），自动补上前缀
+    if (!value.includes('MUSIC_U=') && /^[0-9A-Fa-f]{500,}$/.test(value)) value = `MUSIC_U=${value}`
+    if (!value.includes('MUSIC_U=')) {
+      setQrMessage(t('setting_wy_login_cookie_invalid'))
+      setQrStatus('failed')
+      return
     }
-  }, [])
+    doneRef.current = true
+    busyRef.current = true
+    setValidating(true)
+    try {
+      await loginWithCookie(value)
+      void flushWebviewCookie()
+      handleClose()
+    } catch (err: any) {
+      console.warn('[wy] cookie login failed:', err?.message)
+      doneRef.current = false
+      setQrMessage(String(err?.message ?? ''))
+      setQrStatus('failed')
+    } finally {
+      busyRef.current = false
+      setValidating(false)
+    }
+  }, [handleClose, t, loginWithCookie])
 
   /**
    * 从 WebView 的 CookieManager 汇总 cookie（含 httpOnly 的 MUSIC_U）
@@ -418,9 +452,7 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
       setValidating(true)
       try {
         // 用 WebView 校验账号，避开 okhttp 的 TLS 指纹风控
-        const msg = await fetchAccountViaWebview()
-        if (msg.error) throw new Error(String(msg.error))
-        await loginWy(cookie, false, toAccount(msg.body))
+        await loginWithCookie(cookie)
         doneRef.current = true
         // 落盘，避免进程被系统回收后 WebView 里反而丢了登录态
         void flushWebviewCookie()
@@ -436,7 +468,7 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
 
     timer = setInterval(() => { void check() }, POLL_INTERVAL)
     return () => { clearInterval(timer) }
-  }, [visible, mode, handleClose, collectCookie, fetchAccountViaWebview, toAccount])
+  }, [visible, mode, handleClose, collectCookie, loginWithCookie])
 
   return (
     <Modal ref={modalRef} onHide={() => { setVisible(false) }} statusBarPadding={false} bgHide={false}>
@@ -510,7 +542,9 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
                   ? (
                     <WebView
                       key={qrUrl}
+                      ref={qrWebviewRef}
                       source={{ uri: qrUrl }}
+                      onMessage={handleWebviewMessage}
                       userAgent={WY_UA}
                       sharedCookiesEnabled
                       thirdPartyCookiesEnabled
