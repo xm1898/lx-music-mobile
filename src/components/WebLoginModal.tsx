@@ -1,5 +1,5 @@
 import { forwardRef, memo, useImperativeHandle, useRef, useCallback, useEffect, useMemo, useState } from 'react'
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Image } from 'react-native'
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Image, TextInput } from 'react-native'
 import WebView from 'react-native-webview'
 import Clipboard from '@react-native-clipboard/clipboard'
 
@@ -148,7 +148,8 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
   const [qrUrl, setQrUrl] = useState('')
   const [qrStatus, setQrStatus] = useState<QrStatus>('loading')
   const [qrMessage, setQrMessage] = useState('')
-  const [clipboardCookie, setClipboardCookie] = useState('')
+  const [cookieInput, setCookieInput] = useState('')
+  const [showCookieInput, setShowCookieInput] = useState(false)
   const qrSessionRef = useRef<Awaited<ReturnType<typeof createQrLogin>> | null>(null)
   const qrBusyRef = useRef(false)
   const qrRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -198,39 +199,30 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
       setQrUrl('')
       setQrStatus('loading')
       setQrMessage('')
+      setCookieInput('')
+      setShowCookieInput(false)
       setVisible(true)
       modalRef.current?.setVisible(true)
     },
   }))
 
   // 扫码通道被服务端凭证问题卡住时的兜底：直接粘贴电脑版的 cookie
-  useEffect(() => {
-    if (!visible) {
-      setClipboardCookie('')
+  const doCookieLogin = useCallback(async(raw: string) => {
+    const value = raw.trim()
+    if (!value.includes('MUSIC_U=')) {
+      setQrMessage(t('setting_wy_login_cookie_invalid'))
+      setQrStatus('failed')
       return
     }
-    let active = true
-    Clipboard.getString().then(text => {
-      if (!active) return
-      const value = String(text ?? '').trim()
-      setClipboardCookie(value.includes('MUSIC_U=') && value.length > 100 ? value : '')
-    }).catch(() => {
-      if (active) setClipboardCookie('')
-    })
-    return () => { active = false }
-  }, [visible])
-
-  const loginWithClipboard = useCallback(async() => {
-    if (!clipboardCookie) return
     doneRef.current = true
     busyRef.current = true
     setValidating(true)
     try {
-      await loginWy(clipboardCookie)
+      await loginWy(value)
       void flushWebviewCookie()
       handleClose()
     } catch (err: any) {
-      console.warn('[wy] clipboard login failed:', err?.message)
+      console.warn('[wy] cookie login failed:', err?.message)
       doneRef.current = false
       setQrMessage(String(err?.message ?? ''))
       setQrStatus('failed')
@@ -238,7 +230,17 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
       busyRef.current = false
       setValidating(false)
     }
-  }, [clipboardCookie, handleClose])
+  }, [handleClose, t])
+
+  const openCookieInput = useCallback(async() => {
+    setShowCookieInput(true)
+    if (cookieInput) return
+    // 剪贴板里已经有 cookie 就自动填进去，省一次粘贴
+    try {
+      const text = String(await Clipboard.getString() ?? '').trim()
+      if (text.includes('MUSIC_U=')) setCookieInput(text)
+    } catch {}
+  }, [cookieInput])
 
   useEffect(() => {
     if (!visible || mode !== 'qr') return
@@ -431,16 +433,36 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
                       )
                     : null
                 }
-                {clipboardCookie
-                  ? (
-                    <View style={styles.clipboardBox}>
-                      <TouchableOpacity onPress={() => { void loginWithClipboard() }} style={styles.refreshButton}>
-                        <Text size={13} color={theme['c-primary-font']}>{t('setting_wy_login_clipboard')}</Text>
+                <View style={styles.cookieBox}>
+                  {showCookieInput
+                    ? (
+                      <>
+                        <TextInput
+                          value={cookieInput}
+                          onChangeText={setCookieInput}
+                          placeholder={t('setting_wy_login_cookie_placeholder')}
+                          placeholderTextColor="#999999"
+                          multiline
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          style={[styles.cookieInput, { color: theme['c-font'], borderColor: theme['c-border-background'] }]}
+                        />
+                        <View style={styles.cookieActions}>
+                          <TouchableOpacity onPress={() => { setShowCookieInput(false) }} style={styles.cookieAction}>
+                            <Text size={13} style={styles.cookieCancel}>{t('setting_wy_login_cookie_cancel')}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={() => { void doCookieLogin(cookieInput) }} style={styles.cookieAction}>
+                            <Text size={13} color={theme['c-primary-font']}>{t('setting_wy_login_cookie_submit')}</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </>
+                      )
+                    : (
+                      <TouchableOpacity onPress={() => { void openCookieInput() }} style={styles.cookieEntry}>
+                        <Text size={12} color={theme['c-primary-font']}>{t('setting_wy_login_cookie_entry')}</Text>
                       </TouchableOpacity>
-                      <Text size={11} style={styles.clipboardDesc}>{t('setting_wy_login_clipboard_desc')}</Text>
-                    </View>
-                    )
-                  : null}
+                      )}
+                </View>
                 {/*
                   隐藏的兜底通道：让浏览器引擎自己打开同一个二维码页。
                   扫码确认后 MUSIC_U 由 CookieManager 写入，比手工拼 cookie 可靠。
@@ -558,13 +580,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     borderRadius: 6,
   },
-  clipboardBox: {
-    marginTop: 4,
+  cookieBox: {
+    marginTop: 18,
+    width: '100%',
     alignItems: 'center',
   },
-  clipboardDesc: {
-    marginTop: 2,
-    textAlign: 'center',
+  cookieEntry: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+  },
+  cookieInput: {
+    width: '100%',
+    height: 88,
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    fontSize: 12,
+    textAlignVertical: 'top',
+  },
+  cookieActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    width: '100%',
+    marginTop: 8,
+  },
+  cookieAction: {
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+  },
+  cookieCancel: {
     opacity: 0.6,
   },
   mask: {
