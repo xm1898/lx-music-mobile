@@ -222,11 +222,29 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
             void flushWebviewCookie()
             handleClose()
           } catch (err: any) {
-            // 803 之后 key 已被消费，校验失败只能换一张新码
             console.warn('[wy] login validate failed:', err?.message)
+            let lastErr: any = err
+            // 兜底：隐藏 WebView 打开的二维码页可能已由浏览器写入正确 cookie
+            await new Promise(resolve => setTimeout(resolve, 500))
+            let webCookie = ''
+            try {
+              webCookie = await getWebviewCookie('https://music.163.com')
+            } catch {}
+            if (webCookie && isLoginCookie(webCookie)) {
+              try {
+                await loginWy(webCookie)
+                void flushWebviewCookie()
+                handleClose()
+                return
+              } catch (err2: any) {
+                console.warn('[wy] webview cookie validate failed:', err2?.message)
+                lastErr = err2
+              }
+            }
+            // 803 之后 key 已被消费，两条通道都失败只能换一张新码
             doneRef.current = false
             qrSessionRef.current = null
-            setQrMessage(String(err?.message ?? ''))
+            setQrMessage(String(lastErr?.message ?? ''))
             setQrStatus('failed')
             clearAutoRefresh()
             qrRefreshTimerRef.current = setTimeout(() => {
@@ -365,6 +383,25 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
                       )
                     : null
                 }
+                {/*
+                  隐藏的兜底通道：让浏览器引擎自己打开同一个二维码页。
+                  扫码确认后 MUSIC_U 由 CookieManager 写入，比手工拼 cookie 可靠。
+                  只在原生 cookie 校验失败时才会用到它。
+                */}
+                {qrUrl
+                  ? (
+                    <WebView
+                      key={qrUrl}
+                      source={{ uri: qrUrl }}
+                      userAgent={WY_UA}
+                      sharedCookiesEnabled
+                      thirdPartyCookiesEnabled
+                      domStorageEnabled
+                      javaScriptEnabled
+                      style={styles.qrWebview}
+                    />
+                    )
+                  : null}
               </View>
               )
             : visible
@@ -444,6 +481,14 @@ const styles = StyleSheet.create({
   qrImage: {
     width: 200,
     height: 200,
+  },
+  qrWebview: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: 1,
+    height: 1,
+    opacity: 0,
   },
   qrStatus: {
     marginTop: 20,

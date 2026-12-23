@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.15](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.14...v1.9.15) - 2026-12-23
+
+### 修复
+
+- 扫码登录新增兜底通道：隐藏 WebView 同步打开同一张二维码页，原生 cookie 校验失败时改用 CookieManager 里浏览器写入的 cookie
+- 两条通道都失败才换新码，避免「授权成功」后直接显示过期
+
 ## [1.9.14](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.13...v1.9.14) - 2026-12-23
 
 ### 修复
