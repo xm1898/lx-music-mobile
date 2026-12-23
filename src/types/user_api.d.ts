@@ -24,6 +24,10 @@ declare namespace LX {
       version: string
       /** 在线导入时的脚本直链，用于自动检查更新 */
       sourceUrl?: string
+      /** 本地导入时的脚本路径，用于自动检测文件变化并覆盖 */
+      sourcePath?: string
+      /** 本地导入时的原始文件名，用于同名脚本去重覆盖 */
+      sourceName?: string
       /** 是否自动检查并更新该脚本，默认 true */
       autoUpdate?: boolean
       sources?: UserApiSources

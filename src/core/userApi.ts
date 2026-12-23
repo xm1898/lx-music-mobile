@@ -10,7 +10,9 @@ import {
 import { destroy, loadScript } from '@/utils/nativeModules/userApi'
 import { log as writeLog } from '@/utils/log'
 import { httpFetch } from '@/utils/request'
+import { readFile, userApiSourceDir } from '@/utils/fs'
 import settingState from '@/store/setting/state'
+import { HOSTED_SOURCES } from '@/config/hostedSources'
 
 
 export const setUserApi = async(apiId: string) => {
@@ -36,16 +38,20 @@ export const setUserApiList: typeof action['setUserApiList'] = (list) => {
   action.setUserApiList(list)
 }
 
-export const importUserApi = async(script: string, sourceUrl?: string) => {
-  const existing = sourceUrl ? state.list.find(api => api.sourceUrl == sourceUrl) : undefined
+export const importUserApi = async(script: string, sourceUrl?: string, sourcePath?: string, sourceName?: string) => {
+  const existing = state.list.find(api => {
+    if (sourceUrl && api.sourceUrl == sourceUrl) return true
+    if (!sourceUrl && sourceName && api.sourceName == sourceName && !api.sourceUrl) return true
+    return false
+  })
   if (existing) {
-    const info = await updateUserApiInStore(existing.id, script)
+    const info = await updateUserApiInStore(existing.id, script, { sourceUrl, sourcePath, sourceName })
     if (info) {
       action.updateUserApi(info)
       return
     }
   }
-  const info = await addUserApi(script, sourceUrl)
+  const info = await addUserApi(script, sourceUrl, sourcePath, sourceName)
   action.addUserApi(info)
 }
 
@@ -64,54 +70,103 @@ export const setUserApiAutoUpdate = async(id: string, enable: boolean) => {
   action.setUserApiAutoUpdate(id, enable)
 }
 
-const fetchRemoteScript = async(url: string): Promise<string> => {
-  const script = await httpFetch(url).promise.then(resp => resp.body)
-  if (typeof script != 'string' || !/^\/\*[\S|\s]+?\*\//.test(script)) {
-    throw new Error('invalid script')
-  }
-  if (script.length > 9_000_000) throw new Error('too large script')
-  return script
+const isValidScript = (script: unknown): script is string => {
+  return typeof script == 'string' && /^\/\*[\S|\s]+?\*\//.test(script) && script.length <= 9_000_000
 }
 
-let autoUpdateRunning = false
+const fetchRemoteScript = async(urls: string | string[]): Promise<string> => {
+  const list = Array.isArray(urls) ? urls : [urls]
+  let lastErr: unknown
+  for (const url of list) {
+    try {
+      const script = await httpFetch(url).promise.then(resp => resp.body)
+      if (!isValidScript(script)) throw new Error('invalid script')
+      return script
+    } catch (err) {
+      lastErr = err
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('fetch script failed')
+}
+
+let autoUpdatePromise: Promise<number> | null = null
 
 /**
- * 自动检查在线导入的外部音源是否有更新，有则原地覆盖脚本（id 不变，
- * 不丢启用状态和设置），若更新的正是当前启用的音源则立即重载。
- * 拉取失败只记日志，不碰旧脚本，不影响听歌。
+ * 同步托管在 GitHub 的外部音源：未导入的自动导入，已存在的走后续更新检查。
+ * 首次同步且当前未启用任何外部音源时，自动启用默认音源。
  */
-export const autoUpdateUserApis = async(onlyIds?: string[]): Promise<number> => {
-  if (autoUpdateRunning) return 0
-  autoUpdateRunning = true
-  let updatedCount = 0
-  try {
-    const targets = state.list.filter(api => {
-      if (onlyIds && !onlyIds.includes(api.id)) return false
-      return !!api.sourceUrl && api.autoUpdate !== false
-    })
-    for (const api of targets) {
-      try {
-        const script = await fetchRemoteScript(api.sourceUrl!)
-        const current = await getUserApiScript(api.id)
-        if (script === current) continue
-        const info = await updateUserApiInStore(api.id, script)
-        if (!info) continue
-        action.updateUserApi(info)
-        updatedCount++
-        writeLog.info(`[userApi] auto updated ${info.name} ${info.version}`)
-        if (settingState.setting['common.apiSource'] == api.id) {
-          // 动态 import 避免与 core/apiSource 形成循环依赖
-          const { setApiSource } = await import('./apiSource')
-          setApiSource(api.id)
-        }
-      } catch (err: any) {
-        writeLog.warn(`[userApi] auto update failed ${api.name}: ${err?.message ?? err}`)
+const syncHostedSources = async(): Promise<Set<string>> => {
+  const justImported = new Set<string>()
+  for (const item of HOSTED_SOURCES) {
+    const primaryUrl = item.urls[0]
+    if (state.list.some(api => api.sourceUrl == primaryUrl)) continue
+    try {
+      const script = await fetchRemoteScript(item.urls)
+      await importUserApi(script, primaryUrl, `${userApiSourceDir}/${item.filename}`, item.filename)
+      const imported = state.list.find(api => api.sourceUrl == primaryUrl)
+      if (!imported) continue
+      justImported.add(imported.id)
+      writeLog.info(`[userApi] hosted source imported ${item.name}`)
+      const activeId = settingState.setting['common.apiSource']
+      if (item.defaultEnable && !state.list.some(api => api.id == activeId)) {
+        const { setApiSource } = await import('./apiSource')
+        setApiSource(imported.id)
       }
+    } catch (err: any) {
+      writeLog.warn(`[userApi] hosted source import failed ${item.name}: ${err?.message ?? err}`)
     }
-  } finally {
-    autoUpdateRunning = false
+  }
+  return justImported
+}
+
+/**
+ * 自动检查外部音源是否有更新：
+ * - 托管音源：启动时自动导入并按 GitHub 直链拉最新版
+ * - 在线导入：按 sourceUrl 拉取最新脚本
+ * - 本地导入：读取 sourcePath 对应文件（重新导入会覆盖到同一固定路径）
+ * 有变化则原地覆盖脚本（id 不变，不丢启用状态和设置），若更新的正是当前启用的音源则立即重载。
+ * 读取失败只记日志，不碰旧脚本，不影响听歌。
+ */
+const runAutoUpdate = async(onlyIds?: string[]): Promise<number> => {
+  let updatedCount = 0
+  const justImported = onlyIds ? new Set<string>() : await syncHostedSources()
+  const targets = state.list.filter(api => {
+    if (onlyIds && !onlyIds.includes(api.id)) return false
+    if (justImported.has(api.id)) return false
+    return (!!api.sourceUrl || !!api.sourcePath) && api.autoUpdate !== false
+  })
+  for (const api of targets) {
+    try {
+      const script = api.sourceUrl
+        ? await fetchRemoteScript(api.sourceUrl)
+        : await readFile(api.sourcePath!, 'utf8')
+      if (!isValidScript(script)) throw new Error('invalid script')
+      const current = await getUserApiScript(api.id)
+      if (script === current) continue
+      const info = await updateUserApiInStore(api.id, script)
+      if (!info) continue
+      action.updateUserApi(info)
+      updatedCount++
+      writeLog.info(`[userApi] auto updated ${info.name} ${info.version}`)
+      if (settingState.setting['common.apiSource'] == api.id) {
+        // 动态 import 避免与 core/apiSource 形成循环依赖
+        const { setApiSource } = await import('./apiSource')
+        setApiSource(api.id)
+      }
+    } catch (err: any) {
+      writeLog.warn(`[userApi] auto update failed ${api.name}: ${err?.message ?? err}`)
+    }
   }
   return updatedCount
+}
+
+export const autoUpdateUserApis = async(onlyIds?: string[]): Promise<number> => {
+  if (autoUpdatePromise) return autoUpdatePromise
+  const promise = runAutoUpdate(onlyIds).finally(() => {
+    autoUpdatePromise = null
+  })
+  autoUpdatePromise = promise
+  return promise
 }
 
 export const log = {

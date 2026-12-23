@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.7](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.6...v1.9.7) - 2026-12-23
+
+### 新增
+
+- 托管外部音源脚本到 GitHub，手机端启动自动导入并按直链更新
+- 本地文件导入固定落盘并支持变更自动重载
+
 ## [1.9.6](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.5...v1.9.6) - 2026-12-23
 
 ### 新增

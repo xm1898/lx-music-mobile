@@ -2,6 +2,7 @@ import ChoosePath, { type ChoosePathType } from '@/components/common/ChoosePath'
 import { USER_API_SOURCE_FILE_EXT_RXP } from '@/config/constant'
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import { handleImportLocalFile } from './action'
+import { userApiSourceDir } from '@/utils/fs'
 
 export interface SelectInfo {
   // listInfo: LX.List.MyListInfo
@@ -41,6 +42,7 @@ export default forwardRef<ScriptImportExportType, {}>((props, ref) => {
           title: global.i18n.t('user_api_import_desc'),
           dirOnly: false,
           filter: USER_API_SOURCE_FILE_EXT_RXP,
+          toPath: userApiSourceDir,
         })
       } else {
         setVisible(true)
@@ -49,6 +51,7 @@ export default forwardRef<ScriptImportExportType, {}>((props, ref) => {
             title: global.i18n.t('user_api_import_desc'),
             dirOnly: false,
             filter: USER_API_SOURCE_FILE_EXT_RXP,
+            toPath: userApiSourceDir,
           })
         })
       }
@@ -82,7 +85,7 @@ export default forwardRef<ScriptImportExportType, {}>((props, ref) => {
   const onConfirmPath = (path: string) => {
     switch (selectInfoRef.current.action) {
       case 'import':
-        handleImportLocalFile(path)
+        handleImportLocalFile(path, path.substring(path.lastIndexOf('/') + 1))
         break
       // case 'export':
       //   handleExport(selectInfoRef.current.listInfo, path)

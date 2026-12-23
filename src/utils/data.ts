@@ -551,18 +551,20 @@ const matchInfo = (scriptInfo: string) => {
 
   return infos as Record<keyof typeof INFO_NAMES, string>
 }
-export const addUserApi = async(script: string, sourceUrl?: string): Promise<LX.UserApi.UserApiInfo> => {
+export const addUserApi = async(script: string, sourceUrl?: string, sourcePath?: string, sourceName?: string): Promise<LX.UserApi.UserApiInfo> => {
   const result = /^\/\*[\S|\s]+?\*\//.exec(script)
   if (!result) throw new Error(global.i18n.t('user_api_add_failed_tip'))
   if (!userApis) await getUserApiList()
 
-  // 同一在线地址重复导入时原地覆盖，避免堆出多份相同音源
-  if (sourceUrl) {
-    const existing = userApis?.find(api => api.sourceUrl == sourceUrl)
-    if (existing) {
-      const updated = await updateUserApi(existing.id, script)
-      if (updated) return updated
-    }
+  // 同一在线地址或同一文件名重复导入时原地覆盖，避免堆出多份相同音源
+  const existing = userApis?.find(api => {
+    if (sourceUrl && api.sourceUrl == sourceUrl) return true
+    if (!sourceUrl && sourceName && api.sourceName == sourceName && !api.sourceUrl) return true
+    return false
+  })
+  if (existing) {
+    const updated = await updateUserApi(existing.id, script, { sourceUrl, sourcePath, sourceName })
+    if (updated) return updated
   }
 
   let scriptInfo = matchInfo(result[0])
@@ -572,7 +574,7 @@ export const addUserApi = async(script: string, sourceUrl?: string): Promise<LX.
     id: `user_api_${Math.random().toString().substring(2, 5)}_${Date.now()}`,
     ...scriptInfo,
     allowShowUpdateAlert: true,
-    ...(sourceUrl ? { sourceUrl, autoUpdate: true } : {}),
+    ...(sourceUrl != null || sourcePath != null ? { sourceUrl, sourcePath, sourceName, autoUpdate: true } : {}),
   }
   userApis.push(apiInfo)
   await saveDataMultiple([
@@ -583,10 +585,14 @@ export const addUserApi = async(script: string, sourceUrl?: string): Promise<LX.
 }
 
 /**
- * 原地覆盖一个已导入的音源脚本：保留 id、启用状态、来源 URL 和自动更新开关，
- * 只更新脚本内容与头部元信息（name/description/author/homepage/version）。
+ * 原地覆盖一个已导入的音源脚本：保留 id、启用状态和自动更新开关，
+ * 只更新脚本内容、头部元信息（name/description/author/homepage/version）及来源。
  */
-export const updateUserApi = async(id: string, script: string): Promise<LX.UserApi.UserApiInfo | null> => {
+export const updateUserApi = async(
+  id: string,
+  script: string,
+  source?: { sourceUrl?: string, sourcePath?: string, sourceName?: string },
+): Promise<LX.UserApi.UserApiInfo | null> => {
   const result = /^\/\*[\S|\s]+?\*\//.exec(script)
   if (!result) throw new Error(global.i18n.t('user_api_add_failed_tip'))
   if (!userApis) await getUserApiList()
@@ -599,6 +605,11 @@ export const updateUserApi = async(id: string, script: string): Promise<LX.UserA
   target.author = scriptInfo.author
   target.homepage = scriptInfo.homepage
   target.version = scriptInfo.version
+  if (source) {
+    if (source.sourceUrl != null) target.sourceUrl = source.sourceUrl
+    if (source.sourcePath != null) target.sourcePath = source.sourcePath
+    if (source.sourceName != null) target.sourceName = source.sourceName
+  }
 
   await saveDataMultiple([
     [userApiPrefix, userApis],

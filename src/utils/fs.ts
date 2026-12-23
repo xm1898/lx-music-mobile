@@ -20,6 +20,8 @@ export const extname = (name: string) => name.lastIndexOf('.') > 0 ? name.substr
 export const temporaryDirectoryPath = Dirs.CacheDir
 export const externalStorageDirectoryPath = Dirs.SDCardDir
 export const privateStorageDirectoryPath = Dirs.DocumentDir
+/** 本地导入的外部音源脚本固定存放目录，用于下次导入同名覆盖与启动自动检测更新 */
+export const userApiSourceDir = privateStorageDirectoryPath + '/userApiSources'
 
 export const getExternalStoragePaths = async(is_removable?: boolean) => _getExternalStoragePaths(is_removable)
 

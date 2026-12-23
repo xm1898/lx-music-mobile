@@ -18,6 +18,8 @@ export interface ReadOptions {
   isPersist?: boolean
   dirOnly?: boolean
   filter?: string[]
+  /** 系统文件选择器将选中文件复制到的目标目录，不传则复制到临时目录 */
+  toPath?: string
 }
 const initReadOptions = {}
 
@@ -64,7 +66,7 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(({
       } else {
         void selectFile({
           extTypes: options.filter,
-          toPath: TEMP_FILE_PATH,
+          toPath: options.toPath ?? TEMP_FILE_PATH,
         }).then((file) => {
           // console.log(file)
           if (!file || isUnmounted.current) return

@@ -192,8 +192,8 @@ export default async(setting: LX.AppSetting) => {
   }
   const showUpdateAlert = async({ name, log, updateUrl }: UpdateInfoParams) => {
     const activeApi = userApiState.list.find(api => api.id == settingState.setting['common.apiSource'])
-    if (activeApi?.sourceUrl && activeApi.autoUpdate !== false) {
-      // 在线导入的脚本：静默按来源直链拉最新覆盖，不弹窗打断听歌
+    if ((activeApi?.sourceUrl != null || activeApi?.sourcePath != null) && activeApi.autoUpdate !== false) {
+      // 已绑定来源的音源：静默按来源（在线直链或本地文件）拉最新覆盖，不弹窗打断听歌
       const updated = await autoUpdateUserApis([activeApi.id])
       if (updated) toast(global.i18n.t('user_api_auto_update_success', { name: activeApi.name }))
       return

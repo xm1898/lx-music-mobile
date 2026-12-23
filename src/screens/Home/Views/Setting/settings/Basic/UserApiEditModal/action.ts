@@ -4,8 +4,8 @@ import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 
 
-export const handleImportScript = async(script: string, sourceUrl?: string) => {
-  await importUserApi(script, sourceUrl).then(() => {
+export const handleImportScript = async(script: string, sourceUrl?: string, sourcePath?: string, sourceName?: string) => {
+  await importUserApi(script, sourceUrl, sourcePath, sourceName).then(() => {
     toast(global.i18n.t('user_api_import_success_tip'))
   }).catch((error: any) => {
     log.error(error.stack)
@@ -13,11 +13,11 @@ export const handleImportScript = async(script: string, sourceUrl?: string) => {
   })
 }
 
-export const handleImportLocalFile = (path: string) => {
+export const handleImportLocalFile = (path: string, sourceName?: string) => {
   // toast(global.i18n.t('setting_backup_part_import_list_tip_unzip'))
   void readFile(path).then(async script => {
     if (script == null) throw new Error('Read file failed')
-    void handleImportScript(script)
+    void handleImportScript(script, undefined, path, sourceName)
   }).catch((error: any) => {
     toast(global.i18n.t('user_api_import_failed_tip', { message: error.message }), 'long')
   })

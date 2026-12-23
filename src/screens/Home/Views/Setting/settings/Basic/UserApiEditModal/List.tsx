@@ -58,7 +58,7 @@ const ListItem = ({ item, activeId, onRemove, onChangeAllowShowUpdateAlert, onCh
           ) : null
         }
         {
-          item.sourceUrl ? (
+          item.sourceUrl != null || item.sourcePath != null ? (
             <CheckBox check={item.autoUpdate !== false} label={t('user_api_auto_update')} onChange={changeAutoUpdate} size={0.86} />
           ) : (
             <CheckBox check={item.allowShowUpdateAlert} label={t('user_api_allow_show_update_alert')} onChange={changeAllowShowUpdateAlert} size={0.86} />
