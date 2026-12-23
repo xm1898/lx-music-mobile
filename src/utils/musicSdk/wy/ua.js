@@ -1,9 +1,12 @@
 /**
- * 网易云统一 UA。
+ * 网易云 UA。
  *
- * 桌面版登录与所有接口请求共用同一 UA，所以不容易被风控判定为设备漂移。
- * 手机端之前登录 WebView 用 Android UA、接口却用 Windows/Linux UA，是频繁掉线的主因之一。
+ * 扫码登录走的是 PC 客户端协议（NeteaseMusic UA + PC 设备指纹），
+ * 因此登录后的账号/歌单接口也必须用 PC 浏览器 UA，否则 MUSIC_U
+ * 会被判成设备不匹配，account 接口返回空 account。
  *
- * 这里统一成登录页实际使用的 Android UA：登录和请求看到的是同一台"设备"。
+ * WY_UA 只给 WebView 登录页用（账号密码通道要移动端 UA 才不触发风控）。
  */
+export const WY_PC_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+
 export const WY_UA = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'

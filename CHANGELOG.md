@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.14](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.13...v1.9.14) - 2026-12-23
+
+### 修复
+
+- 修复扫码登录后 `account` 为空（`login_expired(200:)`）：账号相关接口统一改用 PC 浏览器 UA，与扫码登录的 PC 客户端会话保持一致
+- 账号校验依次尝试 PC UA、Android UA、weapi 新旧路径，任一通道拿到 `account` 即视为登录成功
+
 ## [1.9.13](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.12...v1.9.13) - 2026-12-23
 
 ### 修复

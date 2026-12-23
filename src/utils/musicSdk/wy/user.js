@@ -1,6 +1,6 @@
 import { httpFetch } from '../../request'
 import { weapi } from './utils/crypto'
-import { WY_UA } from './ua'
+import { WY_PC_UA, WY_UA } from './ua'
 
 /**
  * 网易云账号相关接口
@@ -11,8 +11,8 @@ import { WY_UA } from './ua'
 
 const getCsrf = cookie => (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1] || ''
 
-const createHeaders = cookie => ({
-  'User-Agent': WY_UA,
+const createHeaders = (cookie, ua = WY_PC_UA) => ({
+  'User-Agent': ua,
   origin: 'https://music.163.com',
   Referer: 'https://music.163.com',
   cookie,
@@ -52,11 +52,21 @@ export default {
 
     let body
     let statusCode = 0
-    // 桌面版同款：明文 GET 校验，客户端扫码下发的 MUSIC_U 兼容性最好
-    ;({ body, statusCode } = await httpFetch('https://music.163.com/api/nuser/account/get', {
+    // 扫码登录是 PC 客户端会话：先按桌面版方式（明文 GET + PC UA）校验，
+    // 再依次回落到 Android UA 与 weapi，避免 UA/通道不匹配导致空 account
+    const plainGet = async ua => httpFetch('https://music.163.com/api/nuser/account/get', {
       method: 'get',
-      headers: createHeaders(cookie),
-    }).promise)
+      headers: createHeaders(cookie, ua),
+    }).promise
+
+    let resp = await plainGet(WY_PC_UA)
+    body = resp.body
+    statusCode = resp.statusCode
+    if (statusCode !== 200 || !body?.account?.id) {
+      resp = await plainGet(WY_UA)
+      body = resp.body
+      statusCode = resp.statusCode
+    }
     if (statusCode !== 200 || !body?.account?.id) {
       ;({ body, statusCode } = await request('https://music.163.com/weapi/w/nuser/account/get', cookie))
       // 新版路径拿不到时回落到旧版路径，两者返回结构一致

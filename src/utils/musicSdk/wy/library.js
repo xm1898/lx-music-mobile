@@ -7,12 +7,12 @@ import musicDetailApi from './musicDetail'
  * 与 user.js 一样，cookie 由调用方显式传入。
  */
 
-import { WY_UA } from './ua'
+import { WY_PC_UA } from './ua'
 
 const getCsrf = cookie => (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1] || ''
 
 const createHeaders = cookie => ({
-  'User-Agent': WY_UA,
+  'User-Agent': WY_PC_UA,
   origin: 'https://music.163.com',
   Referer: 'https://music.163.com',
   cookie,
