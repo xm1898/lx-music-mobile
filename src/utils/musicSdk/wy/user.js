@@ -62,18 +62,22 @@ export default {
     let resp = await plainGet(WY_PC_UA)
     body = resp.body
     statusCode = resp.statusCode
+    console.log(`[wy][acct] plain-pc http=${statusCode} code=${body?.code} ok=${!!body?.account?.id}`)
     if (statusCode !== 200 || !body?.account?.id) {
       resp = await plainGet(WY_UA)
       body = resp.body
       statusCode = resp.statusCode
+      console.log(`[wy][acct] plain-android http=${statusCode} code=${body?.code} ok=${!!body?.account?.id}`)
     }
     if (statusCode !== 200 || !body?.account?.id) {
       ;({ body, statusCode } = await request('https://music.163.com/weapi/w/nuser/account/get', cookie))
+      console.log(`[wy][acct] weapi-w http=${statusCode} code=${body?.code} ok=${!!body?.account?.id}`)
       // 新版路径拿不到时回落到旧版路径，两者返回结构一致
       if (statusCode !== 200 || !body?.account?.id) {
         const res = await request('https://music.163.com/weapi/nuser/account/get', cookie)
         body = res.body
         statusCode = res.statusCode
+        console.log(`[wy][acct] weapi-old http=${statusCode} code=${body?.code} ok=${!!body?.account?.id}`)
       }
     }
 

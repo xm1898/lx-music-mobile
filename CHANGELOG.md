@@ -6,6 +6,12 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.19](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.18...v1.9.19) - 2026-12-23
+
+### 修复
+
+- 增加扫码 803 与账号校验的诊断日志（`[wy][qr]` / `[wy][acct]`），便于 logcat 定位凭证问题
+
 ## [1.9.18](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.17...v1.9.18) - 2026-12-23
 
 ### 修复

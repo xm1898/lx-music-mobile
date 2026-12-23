@@ -157,6 +157,8 @@ export const checkQrLogin = async(session) => {
       // 也可能在 body.cookie 里，两边都合并，缺一个就登不上
       Object.assign(session.cookies, parseSetCookies(resp.headers))
       if (body.cookie) Object.assign(session.cookies, parseCookieString(body.cookie))
+      // 诊断：803 下发了哪些 cookie、MUSIC_U 多长、响应头有哪些字段
+      console.log(`[wy][qr] 803 cookies=${Object.keys(session.cookies).join('|')} u=${(session.cookies.MUSIC_U || '').length} hdr=${Object.keys(resp.headers ?? {}).join('|')}`)
       if (!session.cookies.MUSIC_U && !session.cookies.MUSIC_A) {
         // 带上响应头字段名，便于确认 RN 是否丢弃了 set-cookie
         const headerKeys = Object.keys(resp.headers ?? {}).join(',')
