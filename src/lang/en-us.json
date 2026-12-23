@@ -427,6 +427,8 @@
   "setting_wy_login_qr_expired": "QR code expired, please refresh",
   "setting_wy_login_qr_failed": "Failed to load QR code, check your network",
   "setting_wy_login_qr_refresh": "Refresh QR code",
+  "setting_wy_login_clipboard": "Sign in with clipboard cookie",
+  "setting_wy_login_clipboard_desc": "Paste a NetEase Cloud Music cookie copied from the desktop app",
   "setting_wy_login_validating": "Verifying sign-in status…",
   "setting_wy_logout": "Sign out",
   "setting_wy_need_login": "Please sign in to NetEase Cloud first",

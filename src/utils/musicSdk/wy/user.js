@@ -78,8 +78,12 @@ export default {
     }
 
     if (statusCode !== 200 || body.code !== 200) throw new Error(body.message || 'get_account_failed')
-    // 带上服务端原始 code/message，便于区分「凭证无效」和「设备不匹配」
-    if (!body.account?.id) throw new Error(`login_expired(${body.code ?? 0}:${body.message ?? ''})`)
+    // 带上服务端 code/message 和 MUSIC_U 长度：正常凭证约 800+ 字符，
+    // 长度明显偏短说明响应头里的 cookie 被截断了
+    if (!body.account?.id) {
+      const musicU = (cookie.match(/MUSIC_U=([^;]*)/) || [])[1] || ''
+      throw new Error(`login_expired(${body.code ?? 0}:${body.message ?? ''}) u${musicU.length}`)
+    }
 
     const profile = body.profile || {}
     return {

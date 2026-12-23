@@ -427,6 +427,8 @@
   "setting_wy_login_qr_expired": "二维码已过期，请刷新",
   "setting_wy_login_qr_failed": "获取二维码失败，请检查网络后重试",
   "setting_wy_login_qr_refresh": "刷新二维码",
+  "setting_wy_login_clipboard": "使用剪贴板中的 Cookie 登录",
+  "setting_wy_login_clipboard_desc": "从电脑版复制的网易云 Cookie 可直接粘贴登录",
   "setting_wy_login_validating": "正在验证登录状态…",
   "setting_wy_logout": "退出登录",
   "setting_wy_need_login": "请先登录网易云账号",

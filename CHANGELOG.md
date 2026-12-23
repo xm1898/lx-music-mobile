@@ -6,6 +6,17 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.16](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.15...v1.9.16) - 2026-12-23
+
+### 新增
+
+- 登录弹窗检测剪贴板中的网易云 Cookie，可一键粘贴登录（扫码通道被服务端凭证问题卡住时的兜底）
+
+### 修复
+
+- `login_expired` 提示附带 `MUSIC_U` 长度，用于判断响应头 cookie 是否被截断
+- WebView 兜底改为多轮重试读取 CookieManager
+
 ## [1.9.15](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.14...v1.9.15) - 2026-12-23
 
 ### 修复

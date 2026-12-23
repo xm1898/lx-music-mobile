@@ -427,6 +427,8 @@
   "setting_wy_login_qr_expired": "二維碼已過期，請重新整理",
   "setting_wy_login_qr_failed": "取得二維碼失敗，請檢查網路後重試",
   "setting_wy_login_qr_refresh": "重新整理二維碼",
+  "setting_wy_login_clipboard": "使用剪貼板中的 Cookie 登入",
+  "setting_wy_login_clipboard_desc": "從電腦版複製的網易雲 Cookie 可直接貼上登入",
   "setting_wy_login_validating": "正在驗證登入狀態…",
   "setting_wy_logout": "登出",
   "setting_wy_need_login": "請先登入網易雲帳號",

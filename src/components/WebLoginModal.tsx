@@ -1,6 +1,7 @@
 import { forwardRef, memo, useImperativeHandle, useRef, useCallback, useEffect, useMemo, useState } from 'react'
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Image } from 'react-native'
 import WebView from 'react-native-webview'
+import Clipboard from '@react-native-clipboard/clipboard'
 
 import Modal, { type ModalType } from '@/components/common/Modal'
 import { Icon } from '@/components/common/Icon'
@@ -147,6 +148,7 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
   const [qrUrl, setQrUrl] = useState('')
   const [qrStatus, setQrStatus] = useState<QrStatus>('loading')
   const [qrMessage, setQrMessage] = useState('')
+  const [clipboardCookie, setClipboardCookie] = useState('')
   const qrSessionRef = useRef<Awaited<ReturnType<typeof createQrLogin>> | null>(null)
   const qrBusyRef = useRef(false)
   const qrRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -201,6 +203,43 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
     },
   }))
 
+  // 扫码通道被服务端凭证问题卡住时的兜底：直接粘贴电脑版的 cookie
+  useEffect(() => {
+    if (!visible) {
+      setClipboardCookie('')
+      return
+    }
+    let active = true
+    Clipboard.getString().then(text => {
+      if (!active) return
+      const value = String(text ?? '').trim()
+      setClipboardCookie(value.includes('MUSIC_U=') && value.length > 100 ? value : '')
+    }).catch(() => {
+      if (active) setClipboardCookie('')
+    })
+    return () => { active = false }
+  }, [visible])
+
+  const loginWithClipboard = useCallback(async() => {
+    if (!clipboardCookie) return
+    doneRef.current = true
+    busyRef.current = true
+    setValidating(true)
+    try {
+      await loginWy(clipboardCookie)
+      void flushWebviewCookie()
+      handleClose()
+    } catch (err: any) {
+      console.warn('[wy] clipboard login failed:', err?.message)
+      doneRef.current = false
+      setQrMessage(String(err?.message ?? ''))
+      setQrStatus('failed')
+    } finally {
+      busyRef.current = false
+      setValidating(false)
+    }
+  }, [clipboardCookie, handleClose])
+
   useEffect(() => {
     if (!visible || mode !== 'qr') return
     let timer: ReturnType<typeof setInterval>
@@ -224,12 +263,21 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
           } catch (err: any) {
             console.warn('[wy] login validate failed:', err?.message)
             let lastErr: any = err
-            // 兜底：隐藏 WebView 打开的二维码页可能已由浏览器写入正确 cookie
-            await new Promise(resolve => setTimeout(resolve, 500))
+            // 兜底：隐藏 WebView 打开的二维码页由浏览器引擎自己完成登录并写 cookie，
+            // 页面轮询到 803 后需要一点时间落盘，多轮重试
             let webCookie = ''
-            try {
-              webCookie = await getWebviewCookie('https://music.163.com')
-            } catch {}
+            for (let i = 0; i < 4 && !webCookie; i++) {
+              await new Promise(resolve => setTimeout(resolve, 600))
+              for (const url of COOKIE_URLS) {
+                try {
+                  const value = await getWebviewCookie(url)
+                  if (value && isLoginCookie(value)) {
+                    webCookie = value
+                    break
+                  }
+                } catch {}
+              }
+            }
             if (webCookie && isLoginCookie(webCookie)) {
               try {
                 await loginWy(webCookie)
@@ -383,6 +431,16 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
                       )
                     : null
                 }
+                {clipboardCookie
+                  ? (
+                    <View style={styles.clipboardBox}>
+                      <TouchableOpacity onPress={() => { void loginWithClipboard() }} style={styles.refreshButton}>
+                        <Text size={13} color={theme['c-primary-font']}>{t('setting_wy_login_clipboard')}</Text>
+                      </TouchableOpacity>
+                      <Text size={11} style={styles.clipboardDesc}>{t('setting_wy_login_clipboard_desc')}</Text>
+                    </View>
+                    )
+                  : null}
                 {/*
                   隐藏的兜底通道：让浏览器引擎自己打开同一个二维码页。
                   扫码确认后 MUSIC_U 由 CookieManager 写入，比手工拼 cookie 可靠。
@@ -484,10 +542,10 @@ const styles = StyleSheet.create({
   },
   qrWebview: {
     position: 'absolute',
-    left: 0,
+    left: -300,
     top: 0,
-    width: 1,
-    height: 1,
+    width: 200,
+    height: 200,
     opacity: 0,
   },
   qrStatus: {
@@ -499,6 +557,15 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 18,
     borderRadius: 6,
+  },
+  clipboardBox: {
+    marginTop: 4,
+    alignItems: 'center',
+  },
+  clipboardDesc: {
+    marginTop: 2,
+    textAlign: 'center',
+    opacity: 0.6,
   },
   mask: {
     position: 'absolute',
