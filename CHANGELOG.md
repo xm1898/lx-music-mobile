@@ -6,6 +6,12 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.18](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.17...v1.9.18) - 2026-12-23
+
+### 修复
+
+- Cookie 登录允许只粘贴 `MUSIC_U` 的值，自动补上 `MUSIC_U=` 前缀
+
 ## [1.9.17](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.16...v1.9.17) - 2026-12-23
 
 ### 修复

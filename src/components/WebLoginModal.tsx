@@ -208,7 +208,9 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
 
   // 扫码通道被服务端凭证问题卡住时的兜底：直接粘贴电脑版的 cookie
   const doCookieLogin = useCallback(async(raw: string) => {
-    const value = raw.trim()
+    let value = raw.trim()
+    // 允许只粘贴 MUSIC_U 的值（纯十六进制长串），自动补上前缀
+    if (!value.includes('MUSIC_U=') && /^[0-9A-Fa-f]{500,}$/.test(value)) value = `MUSIC_U=${value}`
     if (!value.includes('MUSIC_U=')) {
       setQrMessage(t('setting_wy_login_cookie_invalid'))
       setQrStatus('failed')
