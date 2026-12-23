@@ -40,21 +40,44 @@ const createAnonymousCookies = () => {
 
 const ignoredCookieKeys = new Set(['path', 'domain', 'expires', 'max-age', 'samesite', 'secure', 'httponly'])
 
+const parseCookieString = value => {
+  const cookies = {}
+  for (const part of String(value).split(/;;|;/)) {
+    const idx = part.indexOf('=')
+    if (idx < 1) continue
+    const key = part.slice(0, idx).trim()
+    if (!key || ignoredCookieKeys.has(key.toLowerCase())) continue
+    cookies[key] = part.slice(idx + 1).trim()
+  }
+  return cookies
+}
+
+// RN fetch 会把多条 set-cookie 用 ", " 拼成一个字符串，
+// 但 Expires 里也含逗号，只有逗号后紧跟 "name=" 才是新 cookie
+const SET_COOKIE_SPLIT = /,(?=\s*[A-Za-z0-9_-]+=)/
+
 /** 与桌面版 parseSetCookies 一致，RN fetch 的 headers.map 键为小写 */
 const parseSetCookies = headers => {
   const raw = headers?.['set-cookie'] ?? headers?.['Set-Cookie']
   const list = raw == null ? [] : Array.isArray(raw) ? raw : [raw]
   const cookies = {}
   for (const value of list) {
-    const pair = String(value).split(';')[0]
-    const idx = pair.indexOf('=')
-    if (idx < 1) continue
-    const key = pair.slice(0, idx).trim()
-    if (ignoredCookieKeys.has(key.toLowerCase())) continue
-    cookies[key] = pair.slice(idx + 1).trim()
+    for (const item of String(value).split(SET_COOKIE_SPLIT)) {
+      const pair = item.split(';')[0]
+      const idx = pair.indexOf('=')
+      if (idx < 1) continue
+      const key = pair.slice(0, idx).trim()
+      if (ignoredCookieKeys.has(key.toLowerCase())) continue
+      cookies[key] = pair.slice(idx + 1).trim()
+    }
   }
   return cookies
 }
+
+const cookieStringify = cookies => Object.entries(cookies)
+  .filter(([key]) => !ignoredCookieKeys.has(key.toLowerCase()))
+  .map(([key, value]) => `${key}=${value}`)
+  .join('; ')
 
 const eapiPost = async(uri, data, cookies) => {
   const header = {
@@ -129,12 +152,18 @@ export const checkQrLogin = async(session) => {
   const resp = await eapiPost('/api/login/qrcode/client/login', { key: session.key, type: 3 }, session.cookies)
   const body = resp.body
   switch (body?.code) {
-    case 803:
-      if (body.cookie) {
-        Object.assign(session.cookies, parseSetCookies(resp.headers))
-        return { status: 'confirmed', cookie: body.cookie }
+    case 803: {
+      // 803 的 MUSIC_U 可能只在响应头 Set-Cookie 里（body 只有 message），
+      // 也可能在 body.cookie 里，两边都合并，缺一个就登不上
+      Object.assign(session.cookies, parseSetCookies(resp.headers))
+      if (body.cookie) Object.assign(session.cookies, parseCookieString(body.cookie))
+      if (!session.cookies.MUSIC_U && !session.cookies.MUSIC_A) {
+        // 带上响应头字段名，便于确认 RN 是否丢弃了 set-cookie
+        const headerKeys = Object.keys(resp.headers ?? {}).join(',')
+        return { status: 'failed', code: body.code, message: `${body.message ?? '登录成功但未取到凭证'} [${headerKeys}]` }
       }
-      return { status: 'failed', code: body.code, message: body.message }
+      return { status: 'confirmed', cookie: cookieStringify(session.cookies) }
+    }
     case 802: return { status: 'scanned', code: body.code }
     case 801: return { status: 'waiting', code: body.code }
     case 800: return { status: 'expired', code: body.code, message: body.message }

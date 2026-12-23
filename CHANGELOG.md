@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.12](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.11...v1.9.12) - 2026-12-23
+
+### 修复
+
+- 修复扫码确认后仍登录失败：803 的 `MUSIC_U` 在响应头 `Set-Cookie` 里，之前只读 `body.cookie` 导致误判失败、密钥被消费后显示二维码过期
+- 登录校验失败时自动换新二维码，不再卡在「已扫码」
+
 ## [1.9.11](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.10...v1.9.11) - 2026-12-23
 
 ### 修复

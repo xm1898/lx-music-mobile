@@ -217,9 +217,23 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
           doneRef.current = true
           busyRef.current = true
           setValidating(true)
-          await loginWy(res.cookie)
-          void flushWebviewCookie()
-          handleClose()
+          try {
+            await loginWy(res.cookie)
+            void flushWebviewCookie()
+            handleClose()
+          } catch (err: any) {
+            // 803 之后 key 已被消费，校验失败只能换一张新码
+            console.warn('[wy] login validate failed:', err?.message)
+            doneRef.current = false
+            qrSessionRef.current = null
+            setQrMessage(String(err?.message ?? ''))
+            setQrStatus('failed')
+            clearAutoRefresh()
+            qrRefreshTimerRef.current = setTimeout(() => {
+              qrRefreshTimerRef.current = null
+              if (active) void refreshQr()
+            }, 3000)
+          }
         } else if (res.status === 'waiting') {
           setQrStatus('waiting')
         } else if (res.status === 'scanned') {
