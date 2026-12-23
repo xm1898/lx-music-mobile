@@ -93,8 +93,11 @@ export const syncLikedList = async() => {
  * 保存 cookie 并完成登录流程
  * @param cookie 从 WebView 拿到的完整 cookie 字符串
  * @param silent 静默模式，不弹 toast（启动校验时用）
+ * @param presetAccount WebView 已经用 Chrome 内核校验过的账号信息。
+ *        手机端 okhttp 的 TLS 指纹会被网易云识别，账号接口直接返回空 account，
+ *        所以账号校验交给 WebView 做，这里只落盘。
  */
-export const loginWy = async(cookie: string, silent = false) => {
+export const loginWy = async(cookie: string, silent = false, presetAccount?: WyAccountInfo) => {
   if (!isLoginCookie(cookie)) throw new Error('cookie_invalid')
 
   // 向桌面版看齐：登录 cookie 自带扫码会话的设备指纹，优先于旧 wyDevice，
@@ -103,8 +106,12 @@ export const loginWy = async(cookie: string, silent = false) => {
   cookie = mergeCookies(getWyDeviceCookie(), cookie)
   await adoptWyDeviceFromCookie(cookie)
 
-  const account = await fetchAccount(cookie)
+  const account = presetAccount ?? await fetchAccount(cookie)
   updateSetting({ 'common.wyCookie': cookie })
+  if (presetAccount) {
+    setAccount(presetAccount)
+    await saveWyAccountCache({ ...presetAccount, cookieTag: getCookieTag(cookie) })
+  }
   ensureWyQuality()
   if (!silent) toast(global.i18n.t('setting_wy_login_success'))
   void syncLikedList()

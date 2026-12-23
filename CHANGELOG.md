@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.24](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.23...v1.9.24) - 2026-12-23
+
+### 修复
+
+- 撤销登录页对 `EventTarget.prototype.addEventListener` 的篡改，这是易盾判定「设备环境异常」的根因
+- 账号校验改由 WebView（Chrome 内核）发起，避开手机端 okhttp 的 TLS 指纹风控
+
 ## [1.9.23](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.22...v1.9.23) - 2026-12-23
 
 ### 修复

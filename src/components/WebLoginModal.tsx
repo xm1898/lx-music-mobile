@@ -27,29 +27,15 @@ const COOKIE_URLS = ['https://music.163.com', LOGIN_URL]
 const POLL_INTERVAL = 1500
 
 /**
- * 登录页注入脚本，解决两个 WebView 内的死结（账号登录备用通道）：
- * 1. 「同意条款」是 span 不是 checkbox，原生点击不会触发勾选
- * 2. 易盾滑块依赖 body 级 touchmove，页面自身的拦截会让滑块拖不动
+ * 登录页注入脚本：只处理「同意条款」这个 span 点击。
+ *
+ * 不要再改写 EventTarget.prototype.addEventListener —— 易盾会检测这个篡改，
+ * 直接判定「设备环境异常」，账号登录整条通道都进不去。
  */
 const INJECT_BEFORE_LOAD = `
 (function() {
   if (window.__lxWyLoginPatch) return true;
   window.__lxWyLoginPatch = true;
-
-  var originalAddEventListener = EventTarget.prototype.addEventListener;
-  EventTarget.prototype.addEventListener = function(type, listener, options) {
-    var isCapture = options === true || !!(options && options.capture);
-    var isBodyTouchMove = type === 'touchmove' && isCapture && (this === document || this === document.body);
-    if (isBodyTouchMove && typeof listener === 'function') {
-      var wrappedListener = function(event) {
-        var yidun = document.querySelector('.yidun');
-        if (yidun && !yidun.contains(event.target)) return;
-        return listener.call(this, event);
-      };
-      return originalAddEventListener.call(this, type, wrappedListener, options);
-    }
-    return originalAddEventListener.call(this, type, listener, options);
-  };
 
   var startX = 0, startY = 0;
 
@@ -342,6 +328,53 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
   }, [visible, mode, refreshQr, handleClose, clearAutoRefresh])
 
   /**
+   * 账号校验交给 WebView 做。
+   * 手机端 okhttp 的 TLS 指纹会被网易云识别成第三方客户端，账号接口固定返回空 account，
+   * 而 WebView 是 Chrome 内核，指纹与真实浏览器一致，能正常拿到账号。
+   */
+  const webviewRef = useRef<any>(null)
+  const acctResolverRef = useRef<((msg: any) => void) | null>(null)
+
+  const fetchAccountViaWebview = useCallback(async() => new Promise<any>((resolve, reject) => {
+    acctResolverRef.current = resolve
+    webviewRef.current?.injectJavaScript(`
+      fetch('https://music.163.com/api/nuser/account/get', { credentials: 'include' })
+        .then(function(r){ return r.json() })
+        .then(function(d){ window.ReactNativeWebView.postMessage(JSON.stringify({ __wyAcct: 1, body: d })) })
+        .catch(function(e){ window.ReactNativeWebView.postMessage(JSON.stringify({ __wyAcct: 1, error: String(e) })) });
+      true;
+    `)
+    setTimeout(() => {
+      if (acctResolverRef.current === resolve) {
+        acctResolverRef.current = null
+        reject(new Error('webview_account_timeout'))
+      }
+    }, 8000)
+  }), [])
+
+  const handleWebviewMessage = useCallback((e: any) => {
+    try {
+      const msg = JSON.parse(String(e?.nativeEvent?.data ?? '{}'))
+      if (msg?.__wyAcct) {
+        const resolve = acctResolverRef.current
+        acctResolverRef.current = null
+        resolve?.(msg)
+      }
+    } catch {}
+  }, [])
+
+  const toAccount = useCallback((body: any) => {
+    const id = body?.account?.id
+    if (!id) throw new Error('account_empty')
+    return {
+      uid: String(id),
+      nickname: body.profile?.nickname || `用户${id}`,
+      avatarUrl: body.profile?.avatarUrl || '',
+      vipType: Number(body.profile?.vipType ?? body.account.vipType ?? 0),
+    }
+  }, [])
+
+  /**
    * 从 WebView 的 CookieManager 汇总 cookie（含 httpOnly 的 MUSIC_U）
    * 原生侧返回的已经是 "name=value; name2=value2"，这里只做去重合并
    */
@@ -384,7 +417,10 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
       busyRef.current = true
       setValidating(true)
       try {
-        await loginWy(cookie)
+        // 用 WebView 校验账号，避开 okhttp 的 TLS 指纹风控
+        const msg = await fetchAccountViaWebview()
+        if (msg.error) throw new Error(String(msg.error))
+        await loginWy(cookie, false, toAccount(msg.body))
         doneRef.current = true
         // 落盘，避免进程被系统回收后 WebView 里反而丢了登录态
         void flushWebviewCookie()
@@ -400,7 +436,7 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
 
     timer = setInterval(() => { void check() }, POLL_INTERVAL)
     return () => { clearInterval(timer) }
-  }, [visible, mode, handleClose, collectCookie])
+  }, [visible, mode, handleClose, collectCookie, fetchAccountViaWebview, toAccount])
 
   return (
     <Modal ref={modalRef} onHide={() => { setVisible(false) }} statusBarPadding={false} bgHide={false}>
@@ -489,8 +525,10 @@ export default memo(forwardRef<WebLoginModalType, {}>((_props, ref) => {
             : visible
               ? (
                 <WebView
+                  ref={webviewRef}
                   source={LOGIN_SOURCE}
                   injectedJavaScriptBeforeContentLoaded={INJECT_BEFORE_LOAD}
+                  onMessage={handleWebviewMessage}
                   userAgent={WY_UA}
                   thirdPartyCookiesEnabled
                   sharedCookiesEnabled
