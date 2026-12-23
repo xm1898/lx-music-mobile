@@ -512,6 +512,8 @@
   "user_api__init_failed_alert": "Failed to initialize Music API \"{name}\":",
   "user_api_add_failed_tip": "Invalid Music API file",
   "user_api_allow_show_update_alert": "Allow show update popups",
+  "user_api_auto_update": "Auto-update source",
+  "user_api_auto_update_success": "Music API \"{name}\" has been auto-updated",
   "user_api_btn_import": "Import",
   "user_api_btn_import_local": "From Local",
   "user_api_btn_import_online": "From Network",

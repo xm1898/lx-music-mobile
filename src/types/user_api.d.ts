@@ -22,6 +22,10 @@ declare namespace LX {
       author: string
       homepage: string
       version: string
+      /** 在线导入时的脚本直链，用于自动检查更新 */
+      sourceUrl?: string
+      /** 是否自动检查并更新该脚本，默认 true */
+      autoUpdate?: boolean
       sources?: UserApiSources
     }
 

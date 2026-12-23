@@ -1,10 +1,11 @@
 import { type InitParams, onScriptAction, sendAction, type ResponseParams, type UpdateInfoParams, type RequestParams } from '@/utils/nativeModules/userApi'
-import { log, setUserApiList, setUserApiStatus } from '@/core/userApi'
+import { autoUpdateUserApis, log, setUserApiList, setUserApiStatus } from '@/core/userApi'
 import settingState from '@/store/setting/state'
+import { state as userApiState } from '@/store/userApi'
 import BackgroundTimer from 'react-native-background-timer'
 import { fetchData } from './request'
 import { getUserApiList } from '@/utils/data'
-import { confirmDialog, openUrl, tipDialog } from '@/utils/tools'
+import { confirmDialog, openUrl, tipDialog, toast } from '@/utils/tools'
 
 
 export default async(setting: LX.AppSetting) => {
@@ -189,7 +190,15 @@ export default async(setting: LX.AppSetting) => {
     }
     if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](status)
   }
-  const showUpdateAlert = ({ name, log, updateUrl }: UpdateInfoParams) => {
+  const showUpdateAlert = async({ name, log, updateUrl }: UpdateInfoParams) => {
+    const activeApi = userApiState.list.find(api => api.id == settingState.setting['common.apiSource'])
+    if (activeApi?.sourceUrl && activeApi.autoUpdate !== false) {
+      // 在线导入的脚本：静默按来源直链拉最新覆盖，不弹窗打断听歌
+      const updated = await autoUpdateUserApis([activeApi.id])
+      if (updated) toast(global.i18n.t('user_api_auto_update_success', { name: activeApi.name }))
+      return
+    }
+    if (!activeApi?.allowShowUpdateAlert) return
     if (updateUrl) {
       void confirmDialog({
         message: `${global.i18n.t('user_api_update_alert', { name })}\n${log}`,
@@ -229,7 +238,7 @@ export default async(setting: LX.AppSetting) => {
         cancelRequest(event.data, 'request canceled')
         break
       case 'showUpdateAlert':
-        showUpdateAlert(event.data)
+        void showUpdateAlert(event.data)
         break
       case 'log':
         switch ((event as unknown as { type: keyof typeof log }).type) {

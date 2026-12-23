@@ -551,9 +551,19 @@ const matchInfo = (scriptInfo: string) => {
 
   return infos as Record<keyof typeof INFO_NAMES, string>
 }
-export const addUserApi = async(script: string): Promise<LX.UserApi.UserApiInfo> => {
+export const addUserApi = async(script: string, sourceUrl?: string): Promise<LX.UserApi.UserApiInfo> => {
   const result = /^\/\*[\S|\s]+?\*\//.exec(script)
   if (!result) throw new Error(global.i18n.t('user_api_add_failed_tip'))
+  if (!userApis) await getUserApiList()
+
+  // 同一在线地址重复导入时原地覆盖，避免堆出多份相同音源
+  if (sourceUrl) {
+    const existing = userApis?.find(api => api.sourceUrl == sourceUrl)
+    if (existing) {
+      const updated = await updateUserApi(existing.id, script)
+      if (updated) return updated
+    }
+  }
 
   let scriptInfo = matchInfo(result[0])
 
@@ -562,6 +572,7 @@ export const addUserApi = async(script: string): Promise<LX.UserApi.UserApiInfo>
     id: `user_api_${Math.random().toString().substring(2, 5)}_${Date.now()}`,
     ...scriptInfo,
     allowShowUpdateAlert: true,
+    ...(sourceUrl ? { sourceUrl, autoUpdate: true } : {}),
   }
   userApis.push(apiInfo)
   await saveDataMultiple([
@@ -569,6 +580,31 @@ export const addUserApi = async(script: string): Promise<LX.UserApi.UserApiInfo>
     [`${userApiPrefix}${apiInfo.id}`, script],
   ])
   return apiInfo
+}
+
+/**
+ * 原地覆盖一个已导入的音源脚本：保留 id、启用状态、来源 URL 和自动更新开关，
+ * 只更新脚本内容与头部元信息（name/description/author/homepage/version）。
+ */
+export const updateUserApi = async(id: string, script: string): Promise<LX.UserApi.UserApiInfo | null> => {
+  const result = /^\/\*[\S|\s]+?\*\//.exec(script)
+  if (!result) throw new Error(global.i18n.t('user_api_add_failed_tip'))
+  if (!userApis) await getUserApiList()
+  const target = userApis?.find(api => api.id == id)
+  if (!target) return null
+
+  const scriptInfo = matchInfo(result[0])
+  if (scriptInfo.name) target.name = scriptInfo.name
+  target.description = scriptInfo.description
+  target.author = scriptInfo.author
+  target.homepage = scriptInfo.homepage
+  target.version = scriptInfo.version
+
+  await saveDataMultiple([
+    [userApiPrefix, userApis],
+    [`${userApiPrefix}${id}`, script],
+  ])
+  return { ...target }
 }
 export const removeUserApi = async(ids: string[]) => {
   if (!userApis) return []
@@ -588,6 +624,13 @@ export const setUserApiAllowShowUpdateAlert = async(id: string, enable: boolean)
   const targetApi = userApis?.find(api => api.id == id)
   if (!targetApi) return
   targetApi.allowShowUpdateAlert = enable
+  await saveData(userApiPrefix, userApis)
+}
+
+export const setUserApiAutoUpdate = async(id: string, enable: boolean) => {
+  const targetApi = userApis?.find(api => api.id == id)
+  if (!targetApi) return
+  targetApi.autoUpdate = enable
   await saveData(userApiPrefix, userApis)
 }
 

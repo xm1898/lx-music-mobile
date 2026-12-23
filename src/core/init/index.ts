@@ -9,6 +9,7 @@ import initSync from './sync'
 import initCommonState from './common'
 import { initDeeplink } from './deeplink'
 import { setApiSource } from '@/core/apiSource'
+import { autoUpdateUserApis } from '@/core/userApi'
 import commonActions from '@/store/common/action'
 import settingState from '@/store/setting/state'
 import { checkUpdate } from '@/core/version'
@@ -52,6 +53,11 @@ export default async() => {
 
   setApiSource(setting['common.apiSource'])
   bootLog('Api inited.')
+
+  // 在线导入的外部音源：后台静默检查更新，不阻塞启动，失败不影响旧脚本
+  void autoUpdateUserApis().then(count => {
+    if (count) bootLog(`User api auto updated: ${count}`)
+  })
 
   registerPlaybackService()
   bootLog('Playback Service Registered.')
