@@ -110,7 +110,7 @@ const handleRequestData = async(url, {
   }, headers)
   // 网易云接口按登录态返回数据（音质、歌单、日推），已登录时统一带上 Cookie，
   // 否则 VIP 用户看到的歌曲音质仍然只有 128k
-  if (!headers.cookie && url.indexOf('music.163.com') > -1) {
+  if (!headers.cookie && !headers.Cookie && url.indexOf('music.163.com') > -1) {
     const cookie = settingState.setting['common.wyCookie']
     if (cookie) headers.cookie = cookie
   }

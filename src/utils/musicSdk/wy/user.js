@@ -1,6 +1,6 @@
 import { httpFetch } from '../../request'
 import { weapi } from './utils/crypto'
-import { WY_PC_UA, WY_UA } from './ua'
+import { WY_UA, WY_PC_UA } from './ua'
 
 /**
  * 网易云账号相关接口
@@ -11,11 +11,11 @@ import { WY_PC_UA, WY_UA } from './ua'
 
 const getCsrf = cookie => (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1] || ''
 
-const createHeaders = (cookie, ua = WY_PC_UA) => ({
+const createHeaders = (cookie, ua = WY_UA) => ({
   'User-Agent': ua,
   origin: 'https://music.163.com',
   Referer: 'https://music.163.com',
-  cookie,
+  Cookie: cookie,
 })
 
 /**
@@ -52,8 +52,9 @@ export default {
 
     let body
     let statusCode = 0
-    // 扫码登录是 PC 客户端会话：先按桌面版方式（明文 GET + PC UA）校验，
-    // 再依次回落到 Android UA 与 weapi，避免 UA/通道不匹配导致空 account
+    // 两条登录通道的 cookie 形态不同：
+    // 扫码登录是 PC 客户端会话 → 明文 GET + PC UA
+    // 手机号登录是移动网页会话 → weapi 加密 + Android UA（1.9.4 起的稳定组合）
     const plainGet = async ua => httpFetch('https://music.163.com/api/nuser/account/get', {
       method: 'get',
       headers: createHeaders(cookie, ua),
@@ -64,21 +65,21 @@ export default {
     statusCode = resp.statusCode
     console.log(`[wy][acct] plain-pc http=${statusCode} code=${body?.code} ok=${!!body?.account?.id}`)
     if (statusCode !== 200 || !body?.account?.id) {
+      ;({ body, statusCode } = await request('https://music.163.com/weapi/w/nuser/account/get', cookie))
+      console.log(`[wy][acct] weapi-w http=${statusCode} code=${body?.code} ok=${!!body?.account?.id}`)
+    }
+    if (statusCode !== 200 || !body?.account?.id) {
       resp = await plainGet(WY_UA)
       body = resp.body
       statusCode = resp.statusCode
       console.log(`[wy][acct] plain-android http=${statusCode} code=${body?.code} ok=${!!body?.account?.id}`)
     }
     if (statusCode !== 200 || !body?.account?.id) {
-      ;({ body, statusCode } = await request('https://music.163.com/weapi/w/nuser/account/get', cookie))
-      console.log(`[wy][acct] weapi-w http=${statusCode} code=${body?.code} ok=${!!body?.account?.id}`)
       // 新版路径拿不到时回落到旧版路径，两者返回结构一致
-      if (statusCode !== 200 || !body?.account?.id) {
-        const res = await request('https://music.163.com/weapi/nuser/account/get', cookie)
-        body = res.body
-        statusCode = res.statusCode
-        console.log(`[wy][acct] weapi-old http=${statusCode} code=${body?.code} ok=${!!body?.account?.id}`)
-      }
+      const res = await request('https://music.163.com/weapi/nuser/account/get', cookie)
+      body = res.body
+      statusCode = res.statusCode
+      console.log(`[wy][acct] weapi-old http=${statusCode} code=${body?.code} ok=${!!body?.account?.id}`)
     }
 
     if (statusCode !== 200 || body.code !== 200) throw new Error(body.message || 'get_account_failed')

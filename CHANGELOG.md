@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.23](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.22...v1.9.23) - 2026-12-23
+
+### 修复
+
+- 账号接口 UA 回退到 Android，账号校验优先 weapi 通道（手机号登录的 cookie 与该组合匹配）
+- `Cookie` 请求头统一大写，避免 RN 头名规范化差异
+
 ## [1.9.22](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.21...v1.9.22) - 2026-12-23
 
 ### 变更
