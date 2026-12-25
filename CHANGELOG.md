@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.30](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.29...v1.9.30) - 2026-12-25
+
+### 修复
+
+- 屿溪、回避聚合拿到网易 30 秒试听外链时直接报错，由 App 自动换下一个音源继续找完整版
+- 移除 APK 内置音源，恢复启动时联网自动更新音源脚本
+
 ## [1.9.29](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.28...v1.9.29) - 2026-12-25
 
 ### 调整
