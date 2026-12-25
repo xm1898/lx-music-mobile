@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.33](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.32...v1.9.33) - 2026-12-25
+
+### 修复
+
+- 启用自定义音源时网易云歌曲优先走自定义音源，不再被登录 Cookie 直连截胡，修复 VIP 歌曲只播 20/30 秒试听的问题
+- Cookie 直连接口遇到试听片段（freeTrialInfo）时按 VIP 限制处理并自动换源
+
 ## [1.9.32](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.31...v1.9.32) - 2026-12-25
 
 ### 新增

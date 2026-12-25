@@ -24,9 +24,10 @@ const wy = {
   user,
   dailyRec,
   getMusicUrl(songInfo, type) {
-    // 登录后走 Cookie 直连拿 VIP 音质，失败时由上层换源逻辑兜底；
-    // 未登录保持原有行为，不影响任何现有用户
-    if (settingState.setting['common.wyCookie']) return apiCookie.getMusicUrl(songInfo, type)
+    // 启用自定义音源时优先走自定义音源（能拿到完整版）；
+    // 只有未启用自定义音源时，登录后才走 Cookie 直连（普通账号遇到 VIP 歌只会拿到试听片段）
+    const isUserApi = /^user_api/.test(settingState.setting['common.apiSource'] ?? '')
+    if (settingState.setting['common.wyCookie'] && !isUserApi) return apiCookie.getMusicUrl(songInfo, type)
     return apis('wy').getMusicUrl(songInfo, type)
   },
   getLyric(songInfo) {

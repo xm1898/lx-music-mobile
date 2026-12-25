@@ -292,7 +292,7 @@ export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggl
 
   let reqPromise
   try {
-    if (musicInfo.source == 'wy' && settingState.setting['common.wyCookie']) {
+    if (musicInfo.source == 'wy' && !/^user_api/.test(settingState.setting['common.apiSource'] ?? '') && settingState.setting['common.wyCookie']) {
       reqPromise = getWyCookieMusicUrl(toOldMusicInfo(musicInfo), itemQuality).promise
     } else {
       reqPromise = musicSdk[musicInfo.source].getMusicUrl(toOldMusicInfo(musicInfo), itemQuality).promise
@@ -336,7 +336,7 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
     // 网易云内置平台只提供元数据，apis('wy') 里没有播放实现（apiList 全被注释），
     // 直接调会抛 'Api is not found'。登录后用 cookie 直连拿地址，
     // 拿不到（非 VIP / 无版权）再交给下面的换源逻辑。
-    if (musicInfo.source == 'wy' && settingState.setting['common.wyCookie']) {
+    if (musicInfo.source == 'wy' && !/^user_api/.test(settingState.setting['common.apiSource'] ?? '') && settingState.setting['common.wyCookie']) {
       reqPromise = getWyCookieMusicUrl(toOldMusicInfo(musicInfo), targetQuality).promise
     } else {
       reqPromise = musicSdk[musicInfo.source].getMusicUrl(toOldMusicInfo(musicInfo), targetQuality).promise

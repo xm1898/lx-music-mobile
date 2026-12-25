@@ -86,6 +86,10 @@ export const getMusicUrl = (songInfo, type, retryNum = 0, noCopyrightFallbackUse
     const data = body.data?.[0]
     if (!data) throw new Error('wy_url_empty_response')
 
+    // 非 VIP 账号请求 VIP 歌曲时接口仍会返回 url，但只是 20~30 秒试听片段（带 freeTrialInfo），
+    // 不能当成功返回，否则会直接播试听；按 VIP 限制抛错交给上层换源
+    if (data.freeTrialInfo) throw new Error('wy_vip_required')
+
     if (!data.url) {
       // 无版权时网易云会给一个替代歌曲 id，能拿到就换一首
       const fallbackSongId = getNoCopyrightRcmdSongId(songInfo)
