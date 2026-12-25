@@ -7,6 +7,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Rect;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.net.Uri;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
@@ -381,5 +385,46 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       }
     }).start();
   }
-}
 
+  /** 返回当前底层网络的传输类型：wifi / cellular / other / none / unknown（VPN 下仍按底层网络算） */
+  @ReactMethod
+  public void getNetworkType(Promise promise) {
+    String type = "unknown";
+    try {
+      ConnectivityManager cm = (ConnectivityManager) reactContext.getSystemService(Context.CONNECTIVITY_SERVICE);
+      if (cm != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+          Network network = cm.getActiveNetwork();
+          if (network == null) {
+            type = "none";
+          } else {
+            NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+            if (caps == null) {
+              type = "unknown";
+            } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+              type = "wifi";
+            } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+              type = "cellular";
+            } else {
+              type = "other";
+            }
+          }
+        } else {
+          NetworkInfo info = cm.getActiveNetworkInfo();
+          if (info == null || !info.isConnected()) {
+            type = "none";
+          } else if (info.getType() == ConnectivityManager.TYPE_WIFI || info.getType() == ConnectivityManager.TYPE_ETHERNET) {
+            type = "wifi";
+          } else if (info.getType() == ConnectivityManager.TYPE_MOBILE) {
+            type = "cellular";
+          } else {
+            type = "other";
+          }
+        }
+      }
+    } catch (Exception e) {
+      type = "unknown";
+    }
+    promise.resolve(type);
+  }
+}

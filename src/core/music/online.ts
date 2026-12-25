@@ -4,11 +4,10 @@ import {
   getMusicUrl as getStoreMusicUrl,
 } from '@/utils/data'
 import { updateListMusics } from '@/core/list'
-import settingState from '@/store/setting/state'
 
 import {
   buildLyricInfo,
-  getPlayQuality,
+  getSettingPlayQuality,
   handleGetOnlineLyricInfo,
   handleGetOnlineMusicUrl,
   handleGetOnlinePicUrl,
@@ -52,7 +51,7 @@ export const getMusicUrl = async({ musicInfo, quality, isRefresh, allowToggleSou
 
   //   // return Promise.reject(new Error('该歌曲没有可播放的音频'))
   // }
-  const targetQuality = quality ?? getPlayQuality(settingState.setting['player.playQuality'], musicInfo)
+  const targetQuality = quality ?? await getSettingPlayQuality(musicInfo)
   const cachedUrl = await getStoreMusicUrl(musicInfo, targetQuality)
   if (cachedUrl && !isRefresh) return cachedUrl
 

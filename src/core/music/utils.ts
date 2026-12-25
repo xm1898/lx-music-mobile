@@ -12,6 +12,7 @@ import { requestMsg } from '@/utils/message'
 import BackgroundTimer from 'react-native-background-timer'
 import { apis } from '@/utils/musicSdk/api-source'
 import { getMusicUrl as getWyCookieMusicUrl } from '@/utils/musicSdk/wy/api-cookie'
+import { getNetworkType, type NetworkType } from '@/utils/nativeModules/utils'
 
 
 const getOtherSourcePromises = new Map()
@@ -216,6 +217,32 @@ export const getOnlineOtherSourcePicByLocal = async(musicInfo: LX.Music.MusicInf
 
 export const TRY_QUALITYS_LIST = ['flac24bit', 'flac', '320k'] as const
 type TryQualityType = typeof TRY_QUALITYS_LIST[number]
+// 网络类型查询做 1.5s 短缓存，避免一次换源流程里反复跨桥
+let networkTypeCache: { type: NetworkType, time: number } | null = null
+const updateNetworkTypeCache = (type: NetworkType) => {
+  networkTypeCache = { type, time: Date.now() }
+}
+const isCellularNetwork = async(): Promise<boolean> => {
+  if (networkTypeCache != null && Date.now() - networkTypeCache.time <= 1500) return networkTypeCache.type == 'cellular'
+  let type: NetworkType = 'unknown'
+  try {
+    type = await getNetworkType()
+  } catch {}
+  updateNetworkTypeCache(type)
+  return type == 'cellular'
+}
+
+/**
+ * 按当前网络选择播放音质：移动数据且开启了单独音质时用流量音质，其余用通用音质
+ */
+export const getSettingPlayQuality = async(musicInfo: LX.Music.MusicInfoOnline): Promise<LX.Quality> => {
+  let quality = settingState.setting['player.playQuality']
+  if (settingState.setting['player.enableMobileQuality'] && await isCellularNetwork()) {
+    quality = settingState.setting['player.playQualityMobile']
+  }
+  return getPlayQuality(quality, musicInfo)
+}
+
 export const getPlayQuality = (highQuality: LX.Quality, musicInfo: LX.Music.MusicInfoOnline): LX.Quality => {
   let type: LX.Quality = '128k'
   if (TRY_QUALITYS_LIST.includes(highQuality as TryQualityType)) {
@@ -251,7 +278,7 @@ export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggl
     if (retryedSource.includes(musicInfo.source)) continue
     retryedSource.push(musicInfo.source)
     if (!assertApiSupport(musicInfo.source)) continue
-    itemQuality = quality ?? getPlayQuality(settingState.setting['player.playQuality'], musicInfo)
+    itemQuality = quality ?? await getSettingPlayQuality(musicInfo)
     if (!musicInfo.meta._qualitys[itemQuality]) continue
 
     console.log('try toggle to: ', musicInfo.source, musicInfo.name, musicInfo.singer, musicInfo.interval)
@@ -302,7 +329,7 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
 }> => {
   if (!await global.lx.apiInitPromise[0]) throw new Error('source init failed')
   // console.log(musicInfo.source)
-  const targetQuality = quality ?? getPlayQuality(settingState.setting['player.playQuality'], musicInfo)
+  const targetQuality = quality ?? await getSettingPlayQuality(musicInfo)
 
   let reqPromise
   try {

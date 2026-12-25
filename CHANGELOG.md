@@ -6,6 +6,12 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.32](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.31...v1.9.32) - 2026-12-25
+
+### 新增
+
+- 播放设置支持按网络选择音质：移动数据下可用单独音质（默认 128k，可自行调高），WiFi 下沿用原音质设置
+
 ## [1.9.31](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.30...v1.9.31) - 2026-12-25
 
 ### 修复

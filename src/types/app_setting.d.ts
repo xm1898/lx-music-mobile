@@ -132,9 +132,19 @@ declare global {
       'player.togglePlayMethod': 'listLoop' | 'random' | 'list' | 'singleLoop' | 'none'
 
       /**
-       * 优先播放的音质
+       * 优先播放的音质（WiFi 或未启用移动数据单独音质时使用）
        */
       'player.playQuality': LX.Quality
+
+      /**
+       * 是否在移动数据网络下使用单独的音质
+       */
+      'player.enableMobileQuality': boolean
+
+      /**
+       * 移动数据网络下优先播放的音质
+       */
+      'player.playQualityMobile': LX.Quality
 
       /**
        * 启动软件时是否恢复上次播放进度

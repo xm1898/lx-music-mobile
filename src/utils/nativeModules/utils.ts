@@ -23,6 +23,9 @@ export const screenUnkeepAwake = () => {
 
 export const getWIFIIPV4Address = UtilsModule.getWIFIIPV4Address as () => Promise<string>
 
+export type NetworkType = 'wifi' | 'cellular' | 'other' | 'none' | 'unknown'
+export const getNetworkType = UtilsModule.getNetworkType as () => Promise<NetworkType>
+
 export const getDeviceName = async(): Promise<string> => {
   return UtilsModule.getDeviceName().then((deviceName: string) => deviceName || 'Unknown')
 }
