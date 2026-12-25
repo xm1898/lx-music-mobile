@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.29](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.28...v1.9.29) - 2026-12-25
+
+### 调整
+
+- 外部音源改为联网优先更新、离线用 APK 内置脚本兜底：能联网时改完音源推送即生效，不用每次重装
+- 音源更新并行拉取并缩短超时，启动不再被逐个超时拖慢
+
 ## [1.9.28](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.27...v1.9.28) - 2026-12-25
 
 ### 修复

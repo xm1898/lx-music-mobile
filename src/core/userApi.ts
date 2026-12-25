@@ -82,12 +82,14 @@ const getBundledScript = (url: string): string | undefined => {
   return BUNDLED_SOURCES.find(item => item.filename === filename)?.script
 }
 
-const fetchRemoteScript = async(urls: string | string[]): Promise<string> => {
+const HOSTED_REMOTE_TIMEOUT = 4000
+
+const fetchRemoteScript = async(urls: string | string[], timeout = 8000): Promise<string> => {
   const list = Array.isArray(urls) ? urls : [urls]
   let lastErr: unknown
   for (const url of list) {
     try {
-      const script = await httpFetch(url).promise.then(resp => resp.body)
+      const script = await httpFetch(url, { method: 'get', timeout }).promise.then(resp => resp.body)
       if (!isValidScript(script)) throw new Error('invalid script')
       return script
     } catch (err) {
@@ -95,6 +97,22 @@ const fetchRemoteScript = async(urls: string | string[]): Promise<string> => {
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('fetch script failed')
+}
+
+/**
+ * 托管音源优先走网络拉最新版（能联网时改完音源推送即可生效，不用重装），
+ * 网络不通（GitHub raw 超时）才退回 APK 内置脚本，保证首次安装也有音源可用。
+ */
+const fetchHostedScript = async(urls: string | string[]): Promise<string> => {
+  const list = Array.isArray(urls) ? urls : [urls]
+  try {
+    return await fetchRemoteScript(list, HOSTED_REMOTE_TIMEOUT)
+  } catch (err) {
+    const bundled = getBundledScript(list[0])
+    if (!bundled) throw err
+    writeLog.info(`[userApi] remote unavailable, use bundled ${list[0].split('/').pop() ?? ''}`)
+    return bundled
+  }
 }
 
 let autoUpdatePromise: Promise<number> | null = null
@@ -105,11 +123,22 @@ let autoUpdatePromise: Promise<number> | null = null
  */
 const syncHostedSources = async(): Promise<Set<string>> => {
   const justImported = new Set<string>()
-  for (const item of HOSTED_SOURCES) {
-    const primaryUrl = item.urls[0]
-    if (state.list.some(api => api.sourceUrl == primaryUrl)) continue
+  const missing = HOSTED_SOURCES.filter(item => !state.list.some(api => api.sourceUrl == item.urls[0]))
+  // 并行拉取，避免多个音源逐个超时把启动拖成几十秒
+  const fetched = await Promise.all(missing.map(async(item) => {
     try {
-      const script = getBundledScript(primaryUrl) ?? await fetchRemoteScript(item.urls)
+      const script = await fetchHostedScript(item.urls)
+      return { item, script }
+    } catch (err: any) {
+      writeLog.warn(`[userApi] hosted source import failed ${item.name}: ${err?.message ?? err}`)
+      return null
+    }
+  }))
+  for (const entry of fetched) {
+    if (!entry) continue
+    const { item, script } = entry
+    const primaryUrl = item.urls[0]
+    try {
       await importUserApi(script, primaryUrl, `${userApiSourceDir}/${item.filename}`, item.filename)
       const imported = state.list.find(api => api.sourceUrl == primaryUrl)
       if (!imported) continue
@@ -129,7 +158,7 @@ const syncHostedSources = async(): Promise<Set<string>> => {
 
 /**
  * 自动检查外部音源是否有更新：
- * - 托管音源：启动时自动导入并按 GitHub 直链拉最新版
+ * - 托管音源：启动时自动导入并按 GitHub 直链拉最新版，拉不到用内置脚本兜底
  * - 在线导入：按 sourceUrl 拉取最新脚本
  * - 本地导入：读取 sourcePath 对应文件（重新导入会覆盖到同一固定路径）
  * 有变化则原地覆盖脚本（id 不变，不丢启用状态和设置），若更新的正是当前启用的音源则立即重载。
@@ -143,13 +172,23 @@ const runAutoUpdate = async(onlyIds?: string[]): Promise<number> => {
     if (justImported.has(api.id)) return false
     return (!!api.sourceUrl || !!api.sourcePath) && api.autoUpdate !== false
   })
-  for (const api of targets) {
+  // 并行拉取，未联网时所有音源一起超时，不会一个接一个卡十几秒
+  const fetched = await Promise.all(targets.map(async(api) => {
     try {
-      const bundledScript = api.sourceUrl ? getBundledScript(api.sourceUrl) : undefined
       const script = api.sourceUrl
-        ? bundledScript ?? await fetchRemoteScript(api.sourceUrl)
+        ? await fetchHostedScript(api.sourceUrl)
         : await readFile(api.sourcePath!, 'utf8')
       if (!isValidScript(script)) throw new Error('invalid script')
+      return { api, script }
+    } catch (err: any) {
+      writeLog.warn(`[userApi] auto update failed ${api.name}: ${err?.message ?? err}`)
+      return null
+    }
+  }))
+  for (const entry of fetched) {
+    if (!entry) continue
+    const { api, script } = entry
+    try {
       const current = await getUserApiScript(api.id)
       if (script === current) continue
       const info = await updateUserApiInStore(api.id, script)
