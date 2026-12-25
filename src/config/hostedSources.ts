@@ -26,4 +26,5 @@ export const HOSTED_SOURCES: HostedSource[] = [
   { filename: '04-molan.js', name: '墨澜聚合音源', urls: buildUrls('04-molan.js') },
   { filename: '05-yuxi.js', name: '屿溪-终章（修复版）', urls: buildUrls('05-yuxi.js') },
   { filename: '06-dujia.js', name: '独家音源', urls: buildUrls('06-dujia.js') },
+  { filename: '07-chixian.js', name: '栖弦Dev1.1.2蛊', urls: buildUrls('07-chixian.js') },
 ]
