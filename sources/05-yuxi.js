@@ -151,8 +151,55 @@ async function fromWyGd(id, level) {
   throw new Error('GD API 无链接');
 }
 
-function fromWyOuter(id) {
-  return { url: 'https://music.163.com/song/media/outer/url?id=' + encodeURIComponent(id) + '.mp3', quality: '128k', from: '网易外链' };
+// 解析音乐时长（秒）：支持 "05:58"、"358"、358
+function musicIntervalSec(info) {
+  if (!info) return 0;
+  const iv = info.interval;
+  if (typeof iv === 'number') return iv > 1000 ? Math.round(iv / 1000) : iv;
+  if (typeof iv === 'string') {
+    const m = /^(\d+):(\d{1,2})$/.exec(iv.trim());
+    if (m) return Number(m[1]) * 60 + Number(m[2]);
+    const n = Number(iv);
+    if (n) return n > 1000 ? Math.round(n / 1000) : n;
+  }
+  return 0;
+}
+
+// 网易外链对会员 / 无版权歌曲只会给 30 秒试听片段，直接返回会让 App 播 35 秒就停。
+// 先用 HEAD 拿 Content-Length 粗估时长，太短的当试听丢弃，交给后续通路继续找。
+function estimateSecBySize(size) {
+  const n = Number(size);
+  if (!n || n < 20000) return 0;
+  return n * 8 / 128000; // 128kbps 估算
+}
+
+async function fromWyOuter(id, level, musicInfo) {
+  const url = 'https://music.163.com/song/media/outer/url?id=' + encodeURIComponent(id) + '.mp3';
+  const expected = musicIntervalSec(musicInfo) || 0;
+  // 该外链是 302 跳到 CDN：会员/无版权歌曲直接 302 到 /404 网页，
+  // 手工跟随重定向逐跳检查，拿到真实 content-length 才能判断是不是 30 秒试听
+  let cur = url;
+  let size = 0;
+  let ct = '';
+  for (let hop = 0; hop < 5; hop++) {
+    const resp = await httpFetch(cur, { method: 'HEAD', timeout: 8000 });
+    const h = resp.headers || {};
+    const loc = h.location || h.Location;
+    if (loc) {
+      cur = isHttpUrl(loc) ? loc : new URL(loc, cur).href;
+      continue;
+    }
+    size = Number(h['content-length'] || h['Content-Length'] || 0);
+    ct = String(h['content-type'] || h['Content-Type'] || '');
+    break;
+  }
+  if (ct.includes('text/html')) throw new Error('网易外链返回网页（无版权/失效）');
+  const sec = estimateSecBySize(size);
+  if (expected && sec && sec < expected * 0.6) {
+    throw new Error('网易外链仅试听（约' + Math.round(sec) + '秒）');
+  }
+  if (!sec && !size) throw new Error('网易外链无法确认长度，放弃');
+  return { url, quality: level, from: '网易外链' };
 }
 
 async function fromWyMeting(id, level) {
@@ -318,7 +365,7 @@ async function resolveUrl(source, level, musicInfo) {
     attempts.push(() => fromBackend(source, lv, musicInfo));
     if (source === 'wy') {
       attempts.push(() => fromWyGd(rid, lv));
-      attempts.push(async () => fromWyOuter(rid));
+      attempts.push(async () => fromWyOuter(rid, lv, musicInfo));
       attempts.push(() => fromWyMeting(rid, lv));
     } else if (source === 'tx') {
       attempts.push(() => fromTxVkey(rid, lv));

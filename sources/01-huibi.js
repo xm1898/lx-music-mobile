@@ -134,6 +134,10 @@ const wyEapi = (url, object) => {
     return { params: buf2hex(aesEncrypt(data, eapiKey, '', 'aes-128-ecb')).toUpperCase() };
 };
 const objToForm = (obj) => Object.keys(obj).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(obj[k])).join('&');
+// 网易 song/media/outer/url 是游客/无版权兜底外链，会员歌曲只会给 30 秒试听片段，
+// 拿到这种链接会让 App 播 35 秒就停，必须当失败丢弃，交给后续通路继续找完整版。
+const isTrialUrl = (url) => typeof url === 'string' && /music\.163\.com\/song\/media\/outer\/url/i.test(url);
+
 const extractUrl = (obj, paths) => {
     for (const path of paths) {
         let val = obj;
@@ -142,11 +146,13 @@ const extractUrl = (obj, paths) => {
             val = val[key];
         }
         if (Array.isArray(val)) val = val[0];
+        if (typeof val === 'string' && isTrialUrl(val)) continue;
         if (typeof val === 'string' && (val.startsWith(_u('cook5**')) || val.startsWith(_u('cookn5**')))) return val;
         if (typeof val === 'string' && val.startsWith('//')) return 'https:' + val;
     }
     return '';
 };
+
 const cleanUrl = (url) => {
     if (!url) return '';
     const s = String(url).replace(/\\?u0026/gi, '&').replace(/\\&/g, '&').replace(/\$/g, '&');
@@ -179,6 +185,7 @@ const simpleGetQueryParam = (url, key) => {
 // ==================== 音质匹配校验（严格） ====================
 const qualityMatch = (url, quality) => {
     if (!url) return false;
+    if (isTrialUrl(url)) return false;
     const lower = url.toLowerCase();
     // 高音质不得是 .mp3，必须包含 .flac 或 .mflac 或 .wav 等无损格式
     if (quality === 'master' || quality === 'hires' || quality === 'flac24bit' || quality === 'atmos' || quality === 'atmos_plus') {

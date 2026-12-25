@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.28](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.27...v1.9.28) - 2026-12-25
+
+### 修复
+
+- 屿溪、回避聚合在拿不到网易直链时会用 `song/media/outer/url` 兜底，会员歌曲只给 30 秒试听，现在会拦截并继续换源
+- 外部音源改为随 APK 内置，不再依赖启动时联网拉取（GitHub raw 超时会导致更新失败）
+
 ## [1.9.27](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.26...v1.9.27) - 2026-12-24
 
 ### 修复

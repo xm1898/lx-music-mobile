@@ -13,6 +13,7 @@ import { httpFetch } from '@/utils/request'
 import { readFile, userApiSourceDir } from '@/utils/fs'
 import settingState from '@/store/setting/state'
 import { HOSTED_SOURCES } from '@/config/hostedSources'
+import { BUNDLED_SOURCES } from '@/config/bundledSources'
 
 
 export const setUserApi = async(apiId: string) => {
@@ -74,6 +75,13 @@ const isValidScript = (script: unknown): script is string => {
   return typeof script == 'string' && /^\/\*[\S|\s]+?\*\//.test(script) && script.length <= 9_000_000
 }
 
+// 托管音源随 APK 打包，优先用内置脚本；手机直连 GitHub raw 基本都会超时
+const getBundledScript = (url: string): string | undefined => {
+  const filename = url.split('/').pop()?.split('?')[0]
+  if (!filename) return
+  return BUNDLED_SOURCES.find(item => item.filename === filename)?.script
+}
+
 const fetchRemoteScript = async(urls: string | string[]): Promise<string> => {
   const list = Array.isArray(urls) ? urls : [urls]
   let lastErr: unknown
@@ -101,7 +109,7 @@ const syncHostedSources = async(): Promise<Set<string>> => {
     const primaryUrl = item.urls[0]
     if (state.list.some(api => api.sourceUrl == primaryUrl)) continue
     try {
-      const script = await fetchRemoteScript(item.urls)
+      const script = getBundledScript(primaryUrl) ?? await fetchRemoteScript(item.urls)
       await importUserApi(script, primaryUrl, `${userApiSourceDir}/${item.filename}`, item.filename)
       const imported = state.list.find(api => api.sourceUrl == primaryUrl)
       if (!imported) continue
@@ -137,8 +145,9 @@ const runAutoUpdate = async(onlyIds?: string[]): Promise<number> => {
   })
   for (const api of targets) {
     try {
+      const bundledScript = api.sourceUrl ? getBundledScript(api.sourceUrl) : undefined
       const script = api.sourceUrl
-        ? await fetchRemoteScript(api.sourceUrl)
+        ? bundledScript ?? await fetchRemoteScript(api.sourceUrl)
         : await readFile(api.sourcePath!, 'utf8')
       if (!isValidScript(script)) throw new Error('invalid script')
       const current = await getUserApiScript(api.id)
