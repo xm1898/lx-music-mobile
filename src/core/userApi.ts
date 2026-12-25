@@ -1,6 +1,7 @@
 import { action, state } from '@/store/userApi'
 import {
   addUserApi,
+  clearMusicUrl,
   getUserApiScript,
   removeUserApi as removeUserApiFromStore,
   setUserApiAllowShowUpdateAlert as setUserApiAllowShowUpdateAlertFromStore,
@@ -48,6 +49,8 @@ export const importUserApi = async(script: string, sourceUrl?: string, sourcePat
     const info = await updateUserApiInStore(existing.id, script, { sourceUrl, sourcePath, sourceName })
     if (info) {
       action.updateUserApi(info)
+      // 音源脚本变了，之前缓存的歌曲链接可能还是旧的试听片段，清掉让下次重新解析
+      void clearMusicUrl()
       return
     }
   }
@@ -157,6 +160,8 @@ const runAutoUpdate = async(onlyIds?: string[]): Promise<number> => {
       writeLog.warn(`[userApi] auto update failed ${api.name}: ${err?.message ?? err}`)
     }
   }
+  // 音源脚本更新后，缓存的旧链接（可能是试听片段或已过期）一并清空，重新解析
+  if (updatedCount > 0) await clearMusicUrl()
   return updatedCount
 }
 

@@ -17,6 +17,8 @@ import { bootLog } from '@/utils/bootLog'
 import { cheatTip } from '@/utils/tools'
 import { initWy } from '@/core/wy'
 import { initWyHistory } from '@/core/wyHistory'
+import { clearMusicUrl } from '@/utils/data'
+import { getData, saveData } from '@/plugins/storage'
 
 let isFirstPush = true
 const handlePushedHomeScreen = async() => {
@@ -65,6 +67,16 @@ export default async() => {
   bootLog('Player inited.')
   await dataInit(setting)
   bootLog('Data inited.')
+  // 升级后清一次已缓存的歌曲链接：旧链接可能是升级前音源给的 30 秒试听片段，且长期不过期
+  try {
+    const cacheVerKey = 'musicUrlCacheVersion'
+    const appVer = String(process.versions.app ?? '')
+    if (appVer && await getData<string>(cacheVerKey) !== appVer) {
+      await clearMusicUrl()
+      await saveData(cacheVerKey, appVer)
+      bootLog('Music url cache cleared.')
+    }
+  } catch {}
   await initCommonState(setting)
   bootLog('Common State inited.')
 

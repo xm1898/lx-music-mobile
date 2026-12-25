@@ -6,6 +6,12 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.31](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.30...v1.9.31) - 2026-12-25
+
+### 修复
+
+- 升级 App 或更新音源脚本后自动清掉已缓存的歌曲链接，修复之前播过的歌仍播 20/30 秒试听片段的问题
+
 ## [1.9.30](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.29...v1.9.30) - 2026-12-25
 
 ### 修复
