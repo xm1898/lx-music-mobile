@@ -6,6 +6,13 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.36](https://github.com/xm1898/lx-music-mobile/compare/v1.9.35...v1.9.36) - 2026-12-27
+
+### 调整
+
+- 仓库迁移为独立仓库 xm1898/lx-music-mobile，恢复 GitHub Actions 自动构建
+- 提升 versionCode，覆盖安装本地构建的 1.9.35.60
+
 ## [1.9.35](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.34...v1.9.35) - 2026-12-27
 
 ### 新增
