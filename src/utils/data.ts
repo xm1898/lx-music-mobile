@@ -669,6 +669,8 @@ export interface WyDailyRecCache {
   count: number
   /** 同步时的 uid，换账号后要重拉 */
   uid: string
+  /** 当日是否已经手动刷新过日推（网易每天只允许换一批一次） */
+  refreshed?: boolean
 }
 
 export const getWyDailyRecCache = async() => await getData<WyDailyRecCache>(wyDailyRecKey)

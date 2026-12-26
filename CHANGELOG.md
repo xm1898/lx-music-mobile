@@ -6,6 +6,12 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.35](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.34...v1.9.35) - 2026-12-27
+
+### 新增
+
+- 每日推荐详情页新增「刷新日推」按钮：调用网易 afresh 接口更换当日推荐歌曲，每天限一次，刷新后自动覆盖本地日推列表
+
 ## [1.9.34](https://github.com/lyswhut/lx-music-mobile/compare/v1.9.33...v1.9.34) - 2026-12-25
 
 ### 调整

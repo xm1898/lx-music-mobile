@@ -270,10 +270,10 @@ export const removeFromPlaylist = async(playlistId: string, musicInfo: LX.Music.
 /**
  * 每日推荐歌曲
  */
-export const getDailyRecommendList = async(): Promise<LX.Music.MusicInfoOnline[]> => {
+export const getDailyRecommendList = async(afresh = false): Promise<LX.Music.MusicInfoOnline[]> => {
   const cookie = getCookie()
   if (!cookie) throw new Error('not_login')
-  const { list } = await dailyRecApi.getList(cookie)
+  const { list } = await dailyRecApi.getList(cookie, afresh)
   return list.map(toNewMusicInfo) as LX.Music.MusicInfoOnline[]
 }
 
@@ -307,6 +307,60 @@ let syncingDailyRec: Promise<number> | null = null
  * @param force 忽略「今天已同步」的判断，强制重拉
  * @returns 写入的歌曲数；跳过或未登录返回 -1
  */
+/** 把日推歌曲整体覆盖进固定列表 wy_daily_rec */
+const writeDailyList = async(list: LX.Music.MusicInfoOnline[]) => {
+  const exists = listState.userList.some(l => l.id === WY_DAILY_LIST_ID)
+  if (exists) {
+    await overwriteList({
+      id: WY_DAILY_LIST_ID,
+      name: getDailyListName(),
+      locationUpdateTime: null,
+      list,
+    })
+  } else {
+    await createList({
+      id: WY_DAILY_LIST_ID,
+      name: getDailyListName(),
+      list,
+      position: 0,
+    })
+  }
+}
+
+/** 今日是否已经手动刷新过日推 */
+export const getDailyRecRefreshStatus = async(): Promise<{ refreshed: boolean }> => {
+  const account = wyState.account
+  const cache = await getWyDailyRecCache()
+  if (!cache || !account || cache.uid !== account.uid) return { refreshed: false }
+  return { refreshed: cache.dateKey === getDailyRecDateKey() && cache.refreshed === true }
+}
+
+/**
+ * 手动刷新当日日推（对应网易云 App 日推页右上角的刷新按钮）。
+ * 网易每天只允许换一批一次，换完后当日名单固定；再次调用会抛 already_refreshed。
+ * @returns 刷新后的歌曲数
+ */
+export const refreshDailyRecommend = async(): Promise<number> => {
+  const cookie = getCookie()
+  const account = wyState.account
+  if (!cookie || !account) throw new Error('not_login')
+  if (syncingDailyRec) {
+    try {
+      await syncingDailyRec
+    } catch {}
+  }
+  const dateKey = getDailyRecDateKey()
+  const cache = await getWyDailyRecCache()
+  if (cache && cache.dateKey === dateKey && cache.uid === account.uid && cache.refreshed) throw new Error('already_refreshed')
+
+  const list = await getDailyRecommendList(true)
+  if (!list.length) throw new Error('empty')
+  await writeDailyList(list)
+  await saveWyDailyRecCache({ dateKey, count: list.length, uid: account.uid, refreshed: true })
+  writeLog.info('[wy] daily rec refreshed', dateKey, list.length)
+  return list.length
+}
+
 export const syncDailyRecommend = async(force = false): Promise<number> => {
   const cookie = getCookie()
   const account = wyState.account
@@ -325,23 +379,7 @@ export const syncDailyRecommend = async(force = false): Promise<number> => {
   syncingDailyRec = getDailyRecommendList().then(async list => {
     if (!list.length) throw new Error('empty')
 
-    const exists = listState.userList.some(l => l.id === WY_DAILY_LIST_ID)
-    if (exists) {
-      await overwriteList({
-        id: WY_DAILY_LIST_ID,
-        name: getDailyListName(),
-        locationUpdateTime: null,
-        list,
-      })
-    } else {
-      await createList({
-        id: WY_DAILY_LIST_ID,
-        name: getDailyListName(),
-        list,
-        position: 0,
-      })
-    }
-
+    await writeDailyList(list)
     await saveWyDailyRecCache({ dateKey, count: list.length, uid: account.uid })
     writeLog.info('[wy] daily rec synced', dateKey, list.length)
     return list.length

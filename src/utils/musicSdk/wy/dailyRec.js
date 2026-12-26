@@ -25,14 +25,20 @@ export default {
   /**
    * 每日推荐歌曲
    */
-  async getList(cookie) {
+  async getList(cookie, afresh = false) {
     if (!cookie) throw new Error('cookie_required')
-    const { body, statusCode } = await post('https://music.163.com/weapi/v3/discovery/recommend/songs', cookie, {
+    const data = {
       offset: 0,
       total: true,
       limit: 30,
-    })
-    if (statusCode !== 200 || body.code !== 200 || !body.data?.dailySongs) throw new Error('get_daily_rec_failed')
+    }
+    // afresh=true 让网易重新生成当日日推，每天只有一次机会
+    if (afresh) data.afresh = true
+    const { body, statusCode } = await post('https://music.163.com/weapi/v3/discovery/recommend/songs', cookie, data)
+    if (statusCode !== 200 || body.code !== 200 || !body.data?.dailySongs) {
+      const msg = body?.message || body?.msg
+      throw new Error(typeof msg == 'string' && msg ? msg : 'get_daily_rec_failed')
+    }
     return {
       source: 'wy',
       list: musicDetailApi.filterList({ songs: body.data.dailySongs, privileges: [] }),
